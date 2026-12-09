@@ -12,6 +12,7 @@ import {
 import { SCHEMA_VERSION } from "./schema.js";
 import { upsertCredentials, verifyEmailsImmediately, markSeeded } from "./auth.js";
 import { registerQrRecords } from "./qr-payload.js";
+import { appUrl } from "./config.js";
 import {
   completeStage,
   failPreparation,
@@ -23,7 +24,7 @@ import {
 export const DEMO_PASSWORD = "warq1234";
 export const ADMIN_ID = "warq-admin";
 export const ADMIN_PASSWORD = "admin1234";
-export const SEED_NAME = "warq-demo-seed-1";
+export const SEED_NAME = "warq-demo-seed-2";
 
 export const DEMO_ACCOUNTS = [
   {
@@ -44,7 +45,7 @@ export const DEMO_ACCOUNTS = [
     uid: "demo-shop-rahman",
     email: "rahman@warq.demo",
     password: DEMO_PASSWORD,
-    description: "Active subscription, 22 QR codes, sales, claims and chat history.",
+    description: "Active subscription, a 12-product catalogue with sales, claims and chat history.",
     entry: "#/app/dashboard",
   },
   {
@@ -181,15 +182,79 @@ const SHOPS = [
     plan: "halfYearly",
     accessEndsInDays: 46,
     purchasedDaysAgo: 20,
-    soldCount: 18,
-    unusedCount: 4,
     products: [
-      { id: "P1", productName: "Samsung Galaxy A15", productModel: "SM-A155F 6/128GB", brandName: "Samsung", defaultPrice: 22500, costPrice: 20600, months: 12 },
-      { id: "P2", productName: "Walton Refrigerator", productModel: "WFC-2A0 210L", brandName: "Walton", defaultPrice: 46500, costPrice: 42900, months: 24 },
-      { id: "P3", productName: "Vision LED TV", productModel: "V32D 32 inch", brandName: "Vision", defaultPrice: 21900, costPrice: 19500, months: 12 },
-      { id: "P4", productName: "Xiaomi Redmi Note 13", productModel: "23124RA7EO", brandName: "Xiaomi", defaultPrice: 24999, costPrice: 23200, months: 12 },
-      { id: "P5", productName: "Asus Vivobook 15", productModel: "X1504ZA", brandName: "Asus", defaultPrice: 64500, costPrice: 61200, months: 24 },
-      { id: "P6", productName: "Minister Ceiling Fan", productModel: "Celebrity 56 inch", brandName: "Minister", defaultPrice: 3400, costPrice: 2920, months: 6, noWarranty: false },
+      {
+        id: "P1", productName: "Samsung Galaxy A15", productModel: "SM-A155F 6/128GB", brandName: "Samsung",
+        defaultPrice: 22500, costPrice: 20600, months: 12, category: "mobile_phones", image: "phone", sold: 3, stock: 2,
+        description: "6.5-inch Super AMOLED 90Hz display, 50MP triple camera and a 5000mAh battery with 25W fast charging. Official Samsung Bangladesh stock.",
+        specs: { Display: "6.5\" Super AMOLED 90Hz", Camera: "50MP + 5MP + 2MP", Battery: "5000mAh, 25W", Memory: "6GB / 128GB", Network: "4G LTE Dual SIM" },
+      },
+      {
+        id: "P2", productName: "Walton Direct Cool Refrigerator", productModel: "WFC-2A0 210L", brandName: "Walton",
+        defaultPrice: 46500, costPrice: 42900, months: 24, category: "home_appliances", image: "refrigerator", sold: 2, stock: 2,
+        description: "210-litre direct cool refrigerator with toughened glass shelves, lock-and-key and low-power compressor for stable cooling during load-shedding.",
+        specs: { Capacity: "210 litres", Type: "Direct cool, single door", Shelves: "Toughened glass", Rating: "5-star energy" },
+      },
+      {
+        id: "P3", productName: "Vision 32-inch HD LED TV", productModel: "V32D 32 inch", brandName: "Vision",
+        defaultPrice: 21900, costPrice: 19500, months: 12, category: "tv_home_entertainment", image: "tv", sold: 3, stock: 2,
+        description: "32-inch HD LED television with dual HDMI, USB media playback and built-in speakers. Wall mount bracket included.",
+        specs: { Screen: "32\" HD 1366x768", Ports: "2x HDMI, 2x USB", Audio: "2x 10W speakers", Warranty: "1 year panel" },
+      },
+      {
+        id: "P4", productName: "Xiaomi Redmi Note 13", productModel: "23124RA7EO", brandName: "Xiaomi",
+        defaultPrice: 24999, costPrice: 23200, months: 12, category: "mobile_phones", image: "phone", sold: 4, stock: 2,
+        description: "108MP camera, 6.67-inch AMOLED display and 33W fast charging. A popular mid-range phone for everyday use.",
+        specs: { Display: "6.67\" AMOLED 120Hz", Camera: "108MP triple", Battery: "5000mAh, 33W", Memory: "8GB / 256GB" },
+      },
+      {
+        id: "P5", productName: "Asus Vivobook 15", productModel: "X1504ZA", brandName: "Asus",
+        defaultPrice: 64500, costPrice: 61200, months: 24, category: "laptops_notebooks", image: "laptop", sold: 2, stock: 2,
+        description: "15.6-inch Full HD laptop with 12th-gen Intel Core i5, 16GB RAM and 512GB NVMe SSD. Backlit keyboard and fingerprint login.",
+        specs: { CPU: "Intel Core i5-1235U", RAM: "16GB DDR4", Storage: "512GB NVMe SSD", Display: "15.6\" FHD IPS" },
+      },
+      {
+        id: "P6", productName: "Minister Celebrity Ceiling Fan", productModel: "Celebrity 56 inch", brandName: "Minister",
+        defaultPrice: 3400, costPrice: 2920, months: 6, category: "fans_cooling_air_quality", image: "fan", sold: 3, stock: 3,
+        description: "56-inch ceiling fan with copper motor, high air delivery and a rust-resistant powder-coated finish.",
+        specs: { Sweep: "56 inches", Motor: "100% copper", Speed: "390 RPM", Power: "75W" },
+      },
+      {
+        id: "P7", productName: "Walton 7kg Washing Machine", productModel: "WWM-70TW", brandName: "Walton",
+        defaultPrice: 41500, costPrice: 38400, months: 24, category: "home_appliances", image: "washer", sold: 2, stock: 2,
+        description: "7kg twin-tub semi-automatic washing machine with powerful wash and spin motors, and a durable plastic body.",
+        specs: { Capacity: "7kg", Type: "Twin tub", WashPower: "340W", SpinPower: "160W" },
+      },
+      {
+        id: "P8", productName: "Samsung 23L Solo Microwave", productModel: "MS23K3513AK", brandName: "Samsung",
+        defaultPrice: 13500, costPrice: 12100, months: 12, category: "kitchen_appliances", image: "kitchen", sold: 2, stock: 2,
+        description: "23-litre solo microwave oven with ceramic enamel interior, quick defrost and 20 pre-set cooking modes.",
+        specs: { Capacity: "23 litres", Power: "800W", Interior: "Ceramic enamel", Presets: "20 modes" },
+      },
+      {
+        id: "P9", productName: "Anker PowerCore 20000", productModel: "A1281 20000mAh", brandName: "Anker",
+        defaultPrice: 3200, costPrice: 2450, months: 18, category: "phone_computer_accessories", image: "power", sold: 4, stock: 4,
+        description: "20,000mAh power bank with dual output, PowerIQ charging and a short-circuit safety system. Charges most phones three to four times.",
+        specs: { Capacity: "20000mAh", Output: "2x USB-A, 12W", Input: "Micro-USB", Weight: "359g" },
+      },
+      {
+        id: "P10", productName: "TP-Link Archer C6 Router", productModel: "Archer C6 AC1200", brandName: "TP-Link",
+        defaultPrice: 3450, costPrice: 2800, months: 36, category: "networking_internet", image: "accessory", sold: 2, stock: 3,
+        description: "Dual-band AC1200 wireless router with four antennas, gigabit ports and MU-MIMO for smooth home streaming.",
+        specs: { Speed: "1200Mbps dual band", Ports: "4x Gigabit LAN", Antennas: "4x external", Feature: "MU-MIMO" },
+      },
+      {
+        id: "P11", productName: "boAt Airdopes 141", productModel: "Airdopes 141 TWS", brandName: "boAt",
+        defaultPrice: 2750, costPrice: 2100, months: 12, category: "audio_headphones", image: "audio", sold: 3, stock: 3,
+        description: "True wireless earbuds with 42-hour total playback, ENx noise cancellation for calls and low-latency gaming mode.",
+        specs: { Playback: "42 hours total", Driver: "8mm", Feature: "ENx mic, BEAST mode", Charging: "Type-C" },
+      },
+      {
+        id: "P12", productName: "Logitech MK240 Combo", productModel: "MK240 Nano", brandName: "Logitech",
+        defaultPrice: 2900, costPrice: 2350, months: 24, category: "monitors_printers_peripherals", image: "accessory", sold: 2, stock: 3,
+        description: "Compact wireless keyboard and mouse combo with a spill-resistant design and long battery life.",
+        specs: { Layout: "Compact keyboard", Mouse: "1000 DPI", Connection: "2.4GHz nano receiver", Battery: "36 months keyboard" },
+      },
     ],
   },
   {
@@ -207,14 +272,61 @@ const SHOPS = [
     plan: null,
     accessEndsInDays: null,
     purchasedDaysAgo: null,
-    soldCount: 14,
-    unusedCount: 4,
     products: [
-      { id: "P1", productName: "realme C67", productModel: "RMX3890 8/128GB", brandName: "realme", defaultPrice: 19999, costPrice: 18400, months: 12 },
-      { id: "P2", productName: "Oppo A18", productModel: "CPH2591 4/64GB", brandName: "Oppo", defaultPrice: 15990, costPrice: 14750, months: 12 },
-      { id: "P3", productName: "Symphony Z60", productModel: "Z60 6/128GB", brandName: "Symphony", defaultPrice: 11490, costPrice: 10500, months: 6 },
-      { id: "P4", productName: "Lava Blaze 2", productModel: "Blaze 2 6/128GB", brandName: "Lava", defaultPrice: 13990, costPrice: 12850, months: 12 },
-      { id: "P5", productName: "Haylou Smart Watch", productModel: "LS05 Solar Plus", brandName: "Haylou", defaultPrice: 3200, costPrice: 2580, months: 0 },
+      {
+        id: "P1", productName: "realme C67", productModel: "RMX3890 8/128GB", brandName: "realme",
+        defaultPrice: 19999, costPrice: 18400, months: 12, category: "mobile_phones", image: "phone", sold: 3, stock: 2,
+        description: "Snapdragon 685 processor, 108MP camera and 33W SuperVOOC charging — a strong all-rounder under 20,000 taka.",
+        specs: { CPU: "Snapdragon 685", Camera: "108MP + 2MP", Battery: "5000mAh, 33W", Memory: "8GB / 128GB" },
+      },
+      {
+        id: "P2", productName: "Oppo A18", productModel: "CPH2591 4/64GB", brandName: "Oppo",
+        defaultPrice: 15990, costPrice: 14750, months: 12, category: "mobile_phones", image: "phone", sold: 3, stock: 2,
+        description: "Budget-friendly smartphone with a large HD+ display, 5000mAh battery and 90Hz smooth scrolling.",
+        specs: { Display: "6.56\" HD+ 90Hz", Camera: "8MP + 2MP", Battery: "5000mAh", Memory: "4GB / 64GB" },
+      },
+      {
+        id: "P3", productName: "Symphony Z60", productModel: "Z60 6/128GB", brandName: "Symphony",
+        defaultPrice: 11490, costPrice: 10500, months: 6, category: "mobile_phones", image: "phone", sold: 3, stock: 3,
+        description: "Locally assembled smartphone with a 6.6-inch display, 50MP camera and a 5000mAh battery.",
+        specs: { Display: "6.6\" HD+ 90Hz", Camera: "50MP triple", Battery: "5000mAh", Memory: "6GB / 128GB" },
+      },
+      {
+        id: "P4", productName: "Lava Blaze 2", productModel: "Blaze 2 6/128GB", brandName: "Lava",
+        defaultPrice: 13990, costPrice: 12850, months: 12, category: "mobile_phones", image: "phone", sold: 2, stock: 2,
+        description: "Glass-back design with a 6.5-inch 90Hz display, 50MP camera and 18W fast charging.",
+        specs: { Display: "6.5\" HD+ 90Hz", Camera: "50MP dual", Battery: "5000mAh, 18W", Memory: "6GB / 128GB" },
+      },
+      {
+        id: "P5", productName: "Haylou Solar Plus Smart Watch", productModel: "LS05 Solar Plus", brandName: "Haylou",
+        defaultPrice: 3200, costPrice: 2580, months: 0, category: "smart_watches_wearables", image: "watch", sold: 3, stock: 3,
+        description: "Fitness smart watch with heart-rate and SpO2 monitoring, 20-day battery life and 100+ watch faces. Sold without a warranty.",
+        specs: { Display: "1.28\" round TFT", Battery: "Up to 20 days", Sensors: "HR, SpO2", Rating: "IP68" },
+      },
+      {
+        id: "P6", productName: "Xiaomi Redmi Pad SE", productModel: "23073RPBFG", brandName: "Xiaomi",
+        defaultPrice: 27500, costPrice: 25600, months: 12, category: "tablets_ereaders", image: "tablet", sold: 2, stock: 2,
+        description: "11-inch 90Hz tablet with quad speakers and an 8000mAh battery — great for study and streaming.",
+        specs: { Display: "11\" FHD+ 90Hz", Storage: "128GB", Battery: "8000mAh", Audio: "Quad speakers" },
+      },
+      {
+        id: "P7", productName: "Samsung Galaxy M14 5G", productModel: "SM-M146B", brandName: "Samsung",
+        defaultPrice: 21999, costPrice: 20400, months: 12, category: "mobile_phones", image: "phone", sold: 2, stock: 2,
+        description: "5G smartphone with a 6000mAh battery, 50MP camera and 25W fast charging. Long battery life for heavy users.",
+        specs: { Network: "5G Dual SIM", Battery: "6000mAh, 25W", Camera: "50MP triple", Memory: "6GB / 128GB" },
+      },
+      {
+        id: "P8", productName: "itel Power 70 Power Bank", productModel: "IP150 10000mAh", brandName: "itel",
+        defaultPrice: 1450, costPrice: 1050, months: 12, category: "phone_computer_accessories", image: "power", sold: 3, stock: 4,
+        description: "10,000mAh power bank with dual USB output and fast charge support at an entry-level price.",
+        specs: { Capacity: "10000mAh", Output: "2x USB-A", Feature: "Fast charge", Weight: "230g" },
+      },
+      {
+        id: "P9", productName: "Nokia 110 Feature Phone", productModel: "TA-1562", brandName: "Nokia",
+        defaultPrice: 1850, costPrice: 1490, months: 12, category: "mobile_phones", image: "phone", sold: 3, stock: 3,
+        description: "Durable feature phone with an MP3 player, FM radio, torch and a battery that lasts days.",
+        specs: { Display: "1.8\" QQVGA", Battery: "1000mAh", Storage: "MicroSD up to 32GB", Feature: "FM radio, torch" },
+      },
     ],
   },
   {
@@ -232,23 +344,87 @@ const SHOPS = [
     plan: "monthly",
     accessEndsInDays: -4,
     purchasedDaysAgo: 34,
-    soldCount: 8,
-    unusedCount: 4,
     products: [
-      { id: "P1", productName: "Singer Refrigerator", productModel: "SFR-280L", brandName: "Singer", defaultPrice: 52000, costPrice: 48100, months: 24 },
-      { id: "P2", productName: "Butterfly Rice Cooker", productModel: "CFXB40 1.8L", brandName: "Butterfly", defaultPrice: 4200, costPrice: 3720, months: 12 },
-      { id: "P3", productName: "Electra Air Cooler", productModel: "EC-70XL", brandName: "Electra", defaultPrice: 12500, costPrice: 11200, months: 6 },
-      { id: "P4", productName: "Marcel Water Purifier", productModel: "MWP-8L RO", brandName: "Marcel", defaultPrice: 18500, costPrice: 16900, months: 12 },
+      {
+        id: "P1", productName: "Singer Frost Free Refrigerator", productModel: "SFR-280L", brandName: "Singer",
+        defaultPrice: 52000, costPrice: 48100, months: 24, category: "home_appliances", image: "refrigerator", sold: 2, stock: 2,
+        description: "280-litre frost-free refrigerator with a vegetable crisper, adjustable shelves and quick-freeze compartment.",
+        specs: { Capacity: "280 litres", Type: "Frost free, double door", Defrost: "Automatic", Rating: "4-star" },
+      },
+      {
+        id: "P2", productName: "Butterfly Rice Cooker", productModel: "CFXB40 1.8L", brandName: "Butterfly",
+        defaultPrice: 4200, costPrice: 3720, months: 12, category: "kitchen_appliances", image: "kitchen", sold: 2, stock: 2,
+        description: "1.8-litre rice cooker with a non-stick inner pot, keep-warm function and a steaming tray.",
+        specs: { Capacity: "1.8 litres", Pot: "Non-stick", Power: "700W", Feature: "Keep warm, steamer" },
+      },
+      {
+        id: "P3", productName: "Electra Air Cooler", productModel: "EC-70XL", brandName: "Electra",
+        defaultPrice: 12500, costPrice: 11200, months: 6, category: "fans_cooling_air_quality", image: "fan", sold: 2, stock: 2,
+        description: "70-litre air cooler with honeycomb pads, three-speed control and castor wheels for easy movement.",
+        specs: { Tank: "70 litres", Pads: "Honeycomb", Speed: "3-speed", Extra: "Ice chamber" },
+      },
+      {
+        id: "P4", productName: "Marcel Water Purifier", productModel: "MWP-8L RO", brandName: "Marcel",
+        defaultPrice: 18500, costPrice: 16900, months: 12, category: "kitchen_appliances", image: "kitchen", sold: 2, stock: 2,
+        description: "8-stage RO+UV water purifier with an 8-litre storage tank and mineral retention technology.",
+        specs: { Stages: "8-stage RO + UV", Tank: "8 litres", Purification: "15 L/hour", Extra: "Mineral boost" },
+      },
+      {
+        id: "P5", productName: "Walton 1.5 Ton Split AC", productModel: "WSN-CRYSTAL-18A", brandName: "Walton",
+        defaultPrice: 62000, costPrice: 57800, months: 24, category: "home_appliances", image: "fan", sold: 2, stock: 1,
+        description: "1.5-ton inverter split air conditioner with turbo cooling, copper condenser and 4-way airflow.",
+        specs: { Capacity: "1.5 ton inverter", Condenser: "100% copper", Rating: "5-star", Feature: "Turbo, sleep mode" },
+      },
+      {
+        id: "P6", productName: "Miyako Blender", productModel: "BL-329", brandName: "Miyako",
+        defaultPrice: 3450, costPrice: 2890, months: 12, category: "kitchen_appliances", image: "kitchen", sold: 2, stock: 2,
+        description: "600W blender with a durable jar, stainless-steel blades and three-speed control with pulse.",
+        specs: { Power: "600W", Jar: "1.5L", Blades: "Stainless steel", Speed: "3 speeds + pulse" },
+      },
+      {
+        id: "P7", productName: "Philips LED Bulb 4-Pack", productModel: "9W E27 Cool Day", brandName: "Philips",
+        defaultPrice: 900, costPrice: 640, months: 0, category: "lighting_electrical", image: "power", sold: 3, stock: 4,
+        description: "Pack of four 9W LED bulbs with cool daylight output, E27 base and a long-rated life. Sold without a warranty.",
+        specs: { Power: "9W (60W equivalent)", Base: "E27", Colour: "Cool daylight 6500K", Life: "15000 hours" },
+      },
+      {
+        id: "P8", productName: "Vision Ceiling Fan", productModel: "VF-56 Elegant", brandName: "Vision",
+        defaultPrice: 3950, costPrice: 3380, months: 12, category: "fans_cooling_air_quality", image: "fan", sold: 2, stock: 3,
+        description: "56-inch ceiling fan with a powerful motor, wide blades and a glossy finish for better air delivery.",
+        specs: { Sweep: "56 inches", Motor: "Copper", Speed: "400 RPM", Power: "80W" },
+      },
     ],
   },
 ];
 
-const SOLD_PLAN = [
-  "active", "active", "active", "expiring", "active", "expired", "active", "claimed", "active", "returned",
-  "active", "expired", "active", "active", "expiring", "claimed", "active", "active", "expired", "active",
-  "claimed", "active", "expired", "active", "expiring", "active", "expired", "claimed", "active", "returned",
-  "active", "expired", "active", "active", "expiring", "expired", "active", "active", "expired", "active",
+// Deterministic plan mix used to spread warranty states across seeded sales.
+const PLAN_MIX = [
+  ["active", 60],
+  ["expiring", 14],
+  ["expired", 15],
+  ["claimed", 8],
+  ["returned", 3],
 ];
+const PLAN_PATTERN = PLAN_MIX.flatMap(([name, weight]) => Array.from({ length: weight }, () => name));
+
+// Stride by 37 (coprime with the pattern length) so consecutive sales land on
+// different warranty states instead of walking the block list in order.
+function planFor(value) {
+  return PLAN_PATTERN[(value * 37) % PLAN_PATTERN.length];
+}
+
+function productArt(product) {
+  return product.image ? appUrl(`assets/products/${product.image}.svg`) : "";
+}
+
+function warrantyTermsFor(product) {
+  if (!product.months) return "No manufacturer warranty on this item. After-sales service is provided by the shop.";
+  return `${product.months}-month service warranty honoured by ${product.brandName} authorised service centres in Bangladesh. Keep this QR code and the purchase receipt.`;
+}
+
+function specsFor(product) {
+  return product.specs && typeof product.specs === "object" ? { ...product.specs } : {};
+}
 
 const CLAIM_STATUS_PLAN = ["submitted", "reviewing", "approved", "rejected", "resolved", "submitted"];
 
@@ -384,9 +560,7 @@ async function seedInventory(onProgress) {
   let soldCursor = 0;
   let customerCursor = 0;
   const totalUnits = SHOPS.reduce((sum, shop) => {
-    const soldForShop = Math.round(shop.soldCount / shop.products.length);
-    const unusedForShop = Math.max(1, Math.round(shop.unusedCount / shop.products.length));
-    return sum + shop.products.length * (soldForShop + unusedForShop);
+    return sum + shop.products.reduce((productSum, product) => productSum + (product.sold || 0) + (product.stock || 0), 0);
   }, 0);
   let completedUnits = 0;
   const tickUnit = () => {
@@ -397,8 +571,6 @@ async function seedInventory(onProgress) {
   };
 
   for (const shop of SHOPS) {
-    let shopSoldCursor = 0;
-    const shopSoldTarget = Math.min(shop.soldCount, SOLD_PLAN.length - soldCursor);
     for (const product of shop.products) {
       const requestId = `req-${shop.code}-${product.id}`;
       const groupId = `grp-${shop.code}-${product.id}`;
@@ -423,6 +595,11 @@ async function seedInventory(onProgress) {
             productName: product.productName,
             productModel: product.productModel,
             brandName: product.brandName,
+            category: product.category,
+            productDescription: product.description || "",
+            productImageUrl: productArt(product),
+            specifications: specsFor(product),
+            warrantyTerms: warrantyTermsFor(product),
             quantity: 0,
             defaultPrice: product.defaultPrice,
             costPrice: product.costPrice,
@@ -462,6 +639,9 @@ async function seedInventory(onProgress) {
         brandName: product.brandName,
         productNames: [product.productName],
         productCount: 1,
+        category: product.category,
+        productImageUrl: productArt(product),
+        warrantyTerms: warrantyTermsFor(product),
         totalQrs: 0,
         nextSerial: 0,
         shopName: shop.shopName,
@@ -482,15 +662,15 @@ async function seedInventory(onProgress) {
         updatedAt: requestedAt,
       });
 
-      const soldForShop = Math.round(shop.soldCount / shop.products.length);
-      const unusedForShop = Math.max(1, Math.round(shop.unusedCount / shop.products.length));
-      const batchSize = soldForShop + unusedForShop;
+      const soldUnits = product.sold || 0;
+      const stockUnits = product.stock || 0;
+      const batchSize = soldUnits + stockUnits;
       let serial = 0;
 
       for (let index = 0; index < batchSize; index += 1) {
         serial += 1;
-        const isSold = shopSoldCursor < shopSoldTarget && index < soldForShop;
-        const plan = isSold ? SOLD_PLAN[soldCursor] : "unused";
+        const isSold = index < soldUnits;
+        const plan = isSold ? planFor(soldCursor) : "unused";
         const code = `WQ-${shop.code}-${product.id}-${String(serial).padStart(4, "0")}`;
         const createdAt = requestedAt;
         const qr = {
@@ -505,6 +685,11 @@ async function seedInventory(onProgress) {
           productName: product.productName,
           productModel: product.productModel,
           brandName: product.brandName,
+          category: product.category,
+          productDescription: product.description || "",
+          productImageUrl: productArt(product),
+          specifications: specsFor(product),
+          warrantyTerms: warrantyTermsFor(product),
           defaultPrice: product.defaultPrice,
           costPrice: product.costPrice,
           actualPrice: null,
@@ -537,7 +722,15 @@ async function seedInventory(onProgress) {
           const customer = CUSTOMERS[customerCursor % CUSTOMERS.length];
           customerCursor += 1;
           const actualPrice = money(product.defaultPrice - between(0, Math.round(product.defaultPrice * 0.06)));
-          let soldAt = daysAgo(between(6, 80));
+          // Bias sale dates toward the recent past so the "This month", "Last 7 days"
+          // and "Last 30 days" report ranges are populated for every product, while
+          // every fifth sale stretches further back for trend charts.
+          let soldAt =
+            index === 0
+              ? daysAgo(between(0, 8), between(0, 700))
+              : index % 5 === 4
+                ? daysAgo(between(28, 110))
+                : daysAgo(between(1, 16), between(0, 900));
           let expiresAt = warrantyDuration ? addMonths(soldAt, product.months) : null;
 
           if (plan === "expiring" && warrantyDuration) {
@@ -589,6 +782,7 @@ async function seedInventory(onProgress) {
             productName: product.productName,
             productModel: product.productModel,
             brandName: product.brandName,
+            category: product.category,
             serial,
             defaultPrice: product.defaultPrice,
             costPrice: product.costPrice,
@@ -619,7 +813,6 @@ async function seedInventory(onProgress) {
 
           soldRecords.push({ shop, product, qr, plan, customer, saleId, soldAt, expiresAt });
           soldCursor += 1;
-          shopSoldCursor += 1;
         }
 
         const stored = await insert("qrs", qr);
@@ -653,8 +846,8 @@ async function seedInventory(onProgress) {
 
 async function seedClaims(soldRecords) {
   const claimed = soldRecords.filter((entry) => entry.plan === "claimed");
-  const extra = soldRecords.filter((entry) => entry.plan === "active").slice(0, 6 - claimed.length);
-  const targets = [...claimed, ...extra].slice(0, 6);
+  const extra = soldRecords.filter((entry) => entry.plan === "active").slice(0, Math.max(0, 9 - claimed.length));
+  const targets = [...claimed, ...extra].slice(0, 9);
   const claims = [];
   let index = 0;
   for (const entry of targets) {

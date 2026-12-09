@@ -1,0 +1,55 @@
+/* Demo-only polish layer.
+ *
+ * Loaded last so demo-specific spacing, focus and touch refinements can adjust
+ * the shared WarQ styles without editing the files that are synced from the
+ * production project. Rules here are additive and scoped; they never remove or
+ * override branding colours or the design language.
+ */
+
+/* Product illustrations in the dashboard catalogue tiles. The avatar keeps its
+   gradient frame; when a product photo/illustration exists it fills the frame. */
+.product-card-avatar.has-image {
+  padding: 0;
+  overflow: hidden;
+  background: #e8f0fe;
+}
+
+.product-card-avatar.has-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
+/* Keyboard focus fallback. `:where()` adds zero specificity, so any component
+   that already defines its own focus ring keeps it — this only fills gaps. */
+:where(a, button, [role="button"], input, select, textarea, summary):focus-visible {
+  outline: 2px solid #0e9a63;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Icon-only controls should meet the 24px minimum target size (WCAG 2.5.8). */
+.notification-del-btn,
+.chat-copy-msg-btn {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* Give the small circular icon buttons a little more breathing room on touch. */
+@media (pointer: coarse) {
+  .notification-del-btn {
+    min-width: 32px;
+    min-height: 32px;
+  }
+}
+
+/* Respect the OS motion preference for the demo's decorative transitions. */
+@media (prefers-reduced-motion: reduce) {
+  .product-card,
+  .stat-card,
+  .wq-launcher {
+    transition-duration: 0.01ms !important;
+  }
+}

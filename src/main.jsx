@@ -1,4 +1,6 @@
 import React, {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -6,20 +8,7 @@ import React, {
   useState,
 } from "react";
 import { createRoot } from "react-dom/client";
-import QRCode from "qrcode";
-import JSZip from "jszip";
-import { Html5Qrcode } from "html5-qrcode";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { QRCode, createQrScanner, createZip } from "./demo/lazy-libs.js";
 import {
   AlertCircle,
   AlertTriangle,
@@ -98,6 +87,7 @@ import {
   isValidBdPhoneNumber,
   formatBdPhoneNumber,
 } from "./bd-locations";
+import "./demo/demo-fonts.css";
 import "./styles.css";
 import "./improvements.css";
 import "./responsive.css";
@@ -106,6 +96,7 @@ import "./redesign-polish.css";
 import "./search-ui.css";
 import "./product-details.css";
 import "./demo/demo-styles.css";
+import "./demo/demo-polish.css";
 import {
   AdminAnnouncementComposer,
   AdminProfileView,
@@ -119,13 +110,18 @@ import {
   PaymentBrandLogo,
 } from "./ui-enhancements";
 import { bindRealtimeSync } from "./realtime";
-import { buildReport, dateInputValue, defaultRange, qrProductKey, allTimeRange, customRange, lastDaysRange, lastMonthRange, monthRange, todayRange, yearRange, yesterdayRange } from "./report-analytics";
-import { AnalyticsPanels, PeriodToolbar, rangeDateBounds, ReportPage } from "./report-ui";
-import { TopProductsView } from "./report-top-products";
-import { Dashboard, DashboardSkeleton } from "./dashboard-ui";
+import { buildReport, dateInputValue, defaultRange, qrProductKey, allTimeRange, customRange, lastDaysRange, lastMonthRange, monthRange, rangeDateBounds, todayRange, yearRange, yesterdayRange } from "./report-analytics";
+// Demo seam: view modules are code-split. The start screen renders without
+// waiting for charts, markdown, the scanner or the report exporter, and each
+// view pulls its own chunk the first time it is opened.
+const Dashboard = lazy(() => import("./dashboard-ui").then((module) => ({ default: module.Dashboard })));
+const ReportPage = lazy(() => import("./report-ui").then((module) => ({ default: module.ReportPage })));
+const TopProductsView = lazy(() => import("./report-top-products").then((module) => ({ default: module.TopProductsView })));
+const ChatBoard = lazy(() => import("./chat-board").then((module) => ({ default: module.ChatBoard })));
+const AdminSupportPanel = lazy(() => import("./chat-board").then((module) => ({ default: module.AdminSupportPanel })));
+const WarrantySupportAdmin = lazy(() => import("./warranty-support-admin").then((module) => ({ default: module.WarrantySupportAdmin })));
 import { LanguageProvider, useI18n } from "./i18n";
 import { compressProfileImage } from "./image-upload";
-import { AdminSupportPanel, ChatBoard } from "./chat-board";
 import {
   remainingSecondsUntil,
   serverNow,
@@ -134,15 +130,13 @@ import {
 } from "./wall-clock";
 import { PublicCustomerWarranty } from "./public-warranty";
 // Demo-only seams. These modules never exist in the production project.
-import CustomerPortal from "./customer-portal";
-import SandboxCheckout from "./sandbox-checkout";
-import AiPreviewModule from "./ai-preview";
+const CustomerPortal = lazy(() => import("./customer-portal"));
+const SandboxCheckout = lazy(() => import("./sandbox-checkout"));
+const AiPreviewModule = lazy(() => import("./ai-preview"));
 import { mountDemoUi } from "./demo/demo-ui.jsx";
 import { registerQrRecords, qrScanUrl } from "./demo/qr-payload.js";
 import { ensureSeeded } from "./demo/seed.js";
 import { BASE_PATH } from "./demo/config.js";
-import { AiBusinessInsights } from "./ai-business-insights";
-import { WarrantySupportAdmin } from "./warranty-support-admin";
 import { CategoryPicker } from "./category-picker";
 import { CategoryFilter } from "./category-filter";
 import { CategoryBadge } from "./category-badge";
@@ -3168,7 +3162,7 @@ async function downloadAllQrs(qrs, zipName = "WarQ-QR-Codes") {
     return;
   }
   try {
-    const zip = new JSZip();
+    const zip = await createZip();
     const folder = zip.folder("qr-codes");
     const ordered = [...qrs].sort(
       (a, b) =>
@@ -5828,6 +5822,7 @@ function Profile({
                       type="button"
                       className="notification-del-btn"
                       title={t("profile.deleteNotification")}
+                      aria-label={t("profile.deleteNotification")}
                       onClick={(e) => {
                         e.stopPropagation();
                         onDeleteNotification(note.id);
@@ -5981,6 +5976,7 @@ function NotificationsView({
                         type="button"
                         className="notification-del-btn"
                         title={t("profile.deleteNotification")}
+                        aria-label={t("profile.deleteNotification")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onDeleteNotification(note.id);
@@ -6074,7 +6070,7 @@ function QrScanner({ onClose, onOpenInventory }) {
 
     const startCamera = async () => {
       try {
-        reader = new Html5Qrcode("warq-qr-reader", { verbose: false });
+        reader = await createQrScanner("warq-qr-reader", { verbose: false });
         await reader.start(
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 },
@@ -6335,7 +6331,7 @@ const [attempt, setAttempt] = useState(0);
     scanHandler.current = handleScan;
     const startCamera = async () => {
       try {
-        reader = new Html5Qrcode("warq-qr-reader", { verbose: false });
+        reader = await createQrScanner("warq-qr-reader", { verbose: false });
         await reader.start(
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 },
@@ -9116,7 +9112,7 @@ function App() {
           }
         />
         <div className="app-content">
-          <DashboardSkeleton />
+          <Loading />
         </div>
       </main>
     );
@@ -9126,6 +9122,7 @@ function App() {
   // Demo seam: sandbox checkout and the customer-portal role are demo-only flows.
   if (sandboxId) {
     return (
+      <Suspense fallback={<Loading />}>
       <main className="app-shell no-bottom-nav">
         <SandboxCheckout
           paymentId={sandboxId}
@@ -9142,10 +9139,15 @@ function App() {
           }}
         />
       </main>
+      </Suspense>
     );
   }
   if (data.user.role === "customer") {
-    return <CustomerPortal user={data.user} onLogout={() => run(() => signOutUser())} />;
+    return (
+      <Suspense fallback={<Loading />}>
+        <CustomerPortal user={data.user} onLogout={() => run(() => signOutUser())} />
+      </Suspense>
+    );
   }
   if (!profileComplete(data.user))
     return (
@@ -9573,8 +9575,10 @@ function App() {
             </button>
           </div>
         )}
-        {page}
-        {view === "dashboard" && !product ? <AiPreviewModule /> : null}
+        <Suspense fallback={<Loading />}>
+          {page}
+          {view === "dashboard" && !product ? <AiPreviewModule /> : null}
+        </Suspense>
       </div>
       {printData && (
         <PrintStudioModal
@@ -9837,17 +9841,19 @@ function AdminApp() {
             </button>
           </div>
         )}
-        <Admin
-          data={data}
-          run={run}
-          refresh={() => run(refresh)}
-          onPrintSheets={handlePrintSheets}
-          onDownloadQrs={handleDownloadQrs}
-          busy={busy}
-          tab={tab}
-          setTab={setTab}
-          supportWaitingCount={supportWaitingCount}
-        />
+        <Suspense fallback={<Loading />}>
+          <Admin
+            data={data}
+            run={run}
+            refresh={() => run(refresh)}
+            onPrintSheets={handlePrintSheets}
+            onDownloadQrs={handleDownloadQrs}
+            busy={busy}
+            tab={tab}
+            setTab={setTab}
+            supportWaitingCount={supportWaitingCount}
+          />
+        </Suspense>
       </div>
       {printData && (
         <PrintStudioModal

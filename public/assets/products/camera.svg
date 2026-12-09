@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="camera product illustration">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#0d9488"/>
+    </linearGradient>
+    <linearGradient id="scr" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#bfdbfe" stop-opacity=".55"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="20" fill="url(#bg)"/>
+  <circle cx="96" cy="24" r="26" fill="#ffffff" opacity=".1"/>
+  <circle cx="22" cy="100" r="30" fill="#000000" opacity=".08"/>
+  <rect x="22" y="42" width="76" height="46" rx="8" fill="#e2e8f0"/>
+      <rect x="44" y="34" width="24" height="12" rx="4" fill="#cbd5e1"/>
+      <circle cx="60" cy="65" r="18" fill="#0b1220"/>
+      <circle cx="60" cy="65" r="12" fill="#38bdf8" opacity=".8"/>
+      <circle cx="60" cy="65" r="5" fill="#fff" opacity=".7"/>
+      <circle cx="86" cy="50" r="3" fill="#f87171"/>
+</svg>

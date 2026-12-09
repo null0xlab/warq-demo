@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="phone product illustration">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#6d28d9"/>
+    </linearGradient>
+    <linearGradient id="scr" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#bfdbfe" stop-opacity=".55"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="20" fill="url(#bg)"/>
+  <circle cx="96" cy="24" r="26" fill="#ffffff" opacity=".1"/>
+  <circle cx="22" cy="100" r="30" fill="#000000" opacity=".08"/>
+  <rect x="40" y="16" width="40" height="88" rx="9" fill="#0b1220"/>
+      <rect x="43" y="20" width="34" height="80" rx="6" fill="url(#scr)"/>
+      <rect x="55" y="19" width="10" height="3" rx="1.5" fill="#0b1220"/>
+      <circle cx="60" cy="96" r="3" fill="#0b1220" opacity=".7"/>
+      <rect x="47" y="30" width="20" height="6" rx="2" fill="#fff" opacity=".85"/>
+</svg>

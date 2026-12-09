@@ -677,8 +677,12 @@ export function Dashboard({
                         aria-label={product.productName}
                       >
                         <span className="product-card-top">
-                          <span className="product-card-avatar" aria-hidden="true">
-                            {String(product.productName || "P").trim().charAt(0).toUpperCase() || "P"}
+                          <span className={`product-card-avatar${product.productImageUrl ? " has-image" : ""}`} aria-hidden="true">
+                            {product.productImageUrl ? (
+                              <img src={product.productImageUrl} alt="" loading="lazy" decoding="async" />
+                            ) : (
+                              String(product.productName || "P").trim().charAt(0).toUpperCase() || "P"
+                            )}
                           </span>
                           <span className="product-card-id">
                             <strong className="product-card-name" title={product.productName}>{product.productName}</strong>
