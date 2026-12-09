@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Product image placeholder">
+  <rect width="240" height="240" rx="18" fill="#eef2f7"/>
+  <g fill="none" stroke="#94a3b8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M64 92 120 62l56 30-56 30z"/>
+    <path d="M64 92v62l56 30 56-30V92"/>
+    <path d="M120 122v62"/>
+  </g>
+  <path d="M84 108l36 19 36-19" fill="none" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/>
+</svg>
