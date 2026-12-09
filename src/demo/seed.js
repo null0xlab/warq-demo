@@ -24,7 +24,7 @@ import {
 export const DEMO_PASSWORD = "warq1234";
 export const ADMIN_ID = "warq-admin";
 export const ADMIN_PASSWORD = "admin1234";
-export const SEED_NAME = "warq-demo-seed-3";
+export const SEED_NAME = "warq-demo-seed-4";
 
 export const DEMO_ACCOUNTS = [
   {
@@ -452,6 +452,12 @@ const SHOPS = [
   },
 ];
 
+// Optional profile photo per shop, stored under public/assets/avatars. Shops
+// without an entry fall back to the initials avatar in the header.
+const SHOP_PHOTOS = {
+  "demo-shop-rahman": "rahman.jpg",
+};
+
 // ---------------------------------------------------------------------------
 // Full-year demo dataset
 //
@@ -791,6 +797,7 @@ async function seedUsers() {
       name: shop.name,
       shopName: shop.shopName,
       bio: `${shop.shopName} — authorised retailer of consumer electronics and home appliances.`,
+      photoUrl: SHOP_PHOTOS[shop.uid] ? appUrl(`assets/avatars/${SHOP_PHOTOS[shop.uid]}`) : "",
       mobile: shop.mobile,
       shopAddress: shop.shopAddress,
       deliveryAddress: shop.deliveryAddress,
