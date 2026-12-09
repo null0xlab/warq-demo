@@ -1,5 +1,6 @@
 .ai-preview {
   margin-top: 18px;
+  padding: 22px;
 }
 
 .ai-preview-head {
@@ -10,10 +11,19 @@
   flex-wrap: wrap;
 }
 
+/* The heading block may shrink; without min-width:0 a long unbroken title
+   would push the Refresh button out of the panel. */
 .ai-preview-title {
   display: flex;
   gap: 12px;
   align-items: flex-start;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.ai-preview-title > div {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .ai-preview-mark {
@@ -29,15 +39,18 @@
 }
 
 .ai-preview-title h3 {
-  margin: 0 0 4px;
+  margin: 4px 0 5px;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  font-size: 1.06rem;
+  letter-spacing: -0.01em;
+  color: #0f172a;
 }
 
 .ai-preview-tag {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -45,27 +58,43 @@
   border-radius: 999px;
   background: rgba(124, 92, 224, 0.14);
   color: #6d43d6;
+  white-space: nowrap;
 }
 
 .ai-preview-title p {
   margin: 0;
   color: var(--muted, #5b6b86);
   font-size: 13px;
-  max-width: 62ch;
+  line-height: 1.55;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the Refresh control pinned to the right even when the head wraps. */
+.ai-preview-head > .secondary-button {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .ai-preview-source {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
   margin: 12px 0 0;
   font-size: 12px;
   color: var(--muted, #5b6b86);
 }
 
+.ai-preview-source svg {
+  flex-shrink: 0;
+}
+
 .ai-preview-summary {
   margin: 12px 0 0;
   font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .ai-preview-loading,
@@ -89,60 +118,83 @@
   color: #b91c1c;
 }
 
+.ai-preview-error span,
+.ai-preview-loading span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .ai-preview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 14px;
   margin-top: 16px;
 }
 
 .ai-card {
   border: 1px solid rgba(70, 94, 128, 0.16);
   border-radius: 14px;
-  padding: 14px;
+  padding: 15px;
   background: #fff;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  min-width: 0;
 }
 
 .ai-card header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .ai-card-title {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.3;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted, #5b6b86);
+  overflow-wrap: anywhere;
+}
+
+.ai-card-title svg {
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .ai-card strong {
   font-size: 16px;
+  line-height: 1.3;
+  color: #0f172a;
+  overflow-wrap: anywhere;
 }
 
 .ai-card p {
   margin: 0;
   font-size: 13px;
+  line-height: 1.5;
   color: var(--muted, #5b6b86);
+  overflow-wrap: anywhere;
 }
 
 .ai-card-metric {
   align-self: flex-start;
-  margin-top: 4px;
+  margin-top: auto;
   font-size: 12px;
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 999px;
   background: rgba(70, 94, 128, 0.1);
   color: #334155;
+  overflow-wrap: anywhere;
 }
 
 .ai-card-positive {
@@ -161,11 +213,18 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 0 auto;
+  margin-left: auto;
   font-size: 11px;
   font-weight: 700;
+  line-height: 1.4;
   padding: 3px 8px;
   border-radius: 999px;
   white-space: nowrap;
+}
+
+.ai-badge svg {
+  flex-shrink: 0;
 }
 
 .ai-badge-live {
@@ -179,7 +238,7 @@
 }
 
 .ai-preview-recs {
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .ai-preview-recs h4 {
@@ -193,15 +252,44 @@
   display: grid;
   gap: 6px;
   font-size: 13px;
+  line-height: 1.5;
   color: var(--muted, #5b6b86);
 }
 
+.ai-preview-recs li {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .ai-preview {
+    padding: 16px;
+  }
+
+  .ai-preview-title {
+    flex-basis: 100%;
+  }
+
+  .ai-preview-head > .secondary-button {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 520px) {
+  .ai-preview {
+    padding: 14px;
+  }
+
   .ai-preview-grid {
     grid-template-columns: 1fr;
   }
+
   .ai-preview-head {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .ai-preview-head > .secondary-button {
+    width: 100%;
+    justify-content: center;
   }
 }

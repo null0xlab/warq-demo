@@ -211,7 +211,9 @@ function topProductModel(sales) {
   const list = Array.isArray(sales) ? sales.filter((sale) => sale && sale.status !== "returned") : [];
   const map = new Map();
   for (const sale of list) {
-    const key = sale.productModel || sale.productName || "Unknown product";
+    const key =
+      [sale.productName, sale.productModel].map((value) => String(value || "").trim()).filter(Boolean).join(" · ") ||
+      "Unknown product";
     const item = map.get(key) || { name: key, units: 0, revenue: 0 };
     item.units += 1;
     item.revenue += Number(sale.actualPrice ?? sale.defaultPrice ?? 0);

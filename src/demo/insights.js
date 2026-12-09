@@ -12,6 +12,36 @@ import { dhakaTodayKey } from './date-ranges.js';
 
 const money = (value) => Number(value || 0);
 
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+function parseDay(iso) {
+  const value = String(iso || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  return { y, m, d };
+}
+
+/** Compact, human-readable label for a resolved date range. */
+function formatPeriodLabel(bounds) {
+  if (bounds.isAllTime) return "all recorded time";
+  const from = parseDay(bounds.fromDate);
+  const to = parseDay(bounds.toDate) || from;
+  if (!from) return "the selected period";
+  if (from.y === to.y && from.m === to.m && from.d === to.d) {
+    return `${from.d} ${MONTHS[from.m - 1]} ${from.y}`;
+  }
+  if (from.y === to.y && from.m === to.m) {
+    return `${from.d}–${to.d} ${MONTHS[from.m - 1]} ${from.y}`;
+  }
+  if (from.y === to.y) {
+    return `${from.d} ${MONTHS[from.m - 1]} – ${to.d} ${MONTHS[to.m - 1]} ${from.y}`;
+  }
+  return `${from.d} ${MONTHS[from.m - 1]} ${from.y} – ${to.d} ${MONTHS[to.m - 1]} ${to.y}`;
+}
+
 function fact(id, label, value, unit, period) {
   return { id, label, value, unit, period };
 }
@@ -40,29 +70,32 @@ export async function buildBusinessInsights(db, { ownerId, fromDate, toDate, use
   const previous = period.previous?.totals || null;
   const customers = period.customers || {};
   const stats = summary.stats || {};
-  const label = bounds.isAllTime ? 'all recorded time' : `${bounds.fromDate} to ${bounds.toDate}`;
+  const label = formatPeriodLabel(bounds);
   const periodKey = `${bounds.fromDate || 'all'}..${bounds.toDate || 'all'}`;
 
+  // Labels are display-only (the panel heading and chat bubbles print the
+  // period separately), so they intentionally omit it instead of repeating
+  // "in <period>" on every card.
   const facts = [
-    fact('sales.units', `Net units sold in ${label}`, Number(totals.units || 0), 'units', periodKey),
-    fact('sales.returnedUnits', `Returned units in ${label}`, Number(totals.returns || 0), 'units', periodKey),
-    fact('sales.revenue', `Net revenue in ${label}`, money(totals.revenue), 'BDT', periodKey),
-    fact('sales.cost', `Cost of goods in ${label}`, money(totals.cost), 'BDT', periodKey),
-    fact('sales.profit', `Net profit in ${label}`, money(totals.profit), 'BDT', periodKey),
-    fact('sales.returnRate', `Return rate in ${label}`, Number(totals.returnRate || 0), 'percent', periodKey),
-    fact('customers.newBuyers', `New buyers in ${label}`, Number(customers.newCustomers || 0), 'customers', periodKey),
-    fact('customers.repeatBuyers', `Repeat buyers in ${label}`, Number(customers.returningCustomers || 0), 'customers', periodKey),
-    fact('customers.repeatShare', `Repeat share in ${label}`, Number(customers.repeatSharePct || 0), 'percent', periodKey),
-    fact('customers.withoutPhone', `Sales without a customer phone in ${label}`, Number(customers.salesWithoutCustomer || 0), 'sales', periodKey),
+    fact('sales.units', 'Net units sold', Number(totals.units || 0), 'units', periodKey),
+    fact('sales.returnedUnits', 'Returned units', Number(totals.returns || 0), 'units', periodKey),
+    fact('sales.revenue', 'Net revenue', money(totals.revenue), 'BDT', periodKey),
+    fact('sales.cost', 'Cost of goods', money(totals.cost), 'BDT', periodKey),
+    fact('sales.profit', 'Net profit', money(totals.profit), 'BDT', periodKey),
+    fact('sales.returnRate', 'Return rate', Number(totals.returnRate || 0), 'percent', periodKey),
+    fact('customers.newBuyers', 'New buyers', Number(customers.newCustomers || 0), 'customers', periodKey),
+    fact('customers.repeatBuyers', 'Repeat buyers', Number(customers.returningCustomers || 0), 'customers', periodKey),
+    fact('customers.repeatShare', 'Repeat share', Number(customers.repeatSharePct || 0), 'percent', periodKey),
+    fact('customers.withoutPhone', 'Sales without a customer phone', Number(customers.salesWithoutCustomer || 0), 'sales', periodKey),
     fact('warranty.active', 'Active warranties now', Number(stats.activeWarranties || 0), 'warranties', dhakaTodayKey()),
     fact('warranty.expiringSoon', 'Active warranties expiring within 30 days', Number(stats.expiringSoonWarranties || 0), 'warranties', dhakaTodayKey()),
   ];
 
   const deltas = [
-    ['compare.revenuePercent', 'Revenue change vs previous equal period', percentOrNull(Number(totals.revenue || 0), Number(previous?.revenue || 0))],
-    ['compare.unitsPercent', 'Units change vs previous equal period', percentOrNull(Number(totals.units || 0), Number(previous?.units || 0))],
-    ['compare.returnsPercent', 'Returns change vs previous equal period', percentOrNull(Number(totals.returns || 0), Number(previous?.returns || 0))],
-    ['compare.profitPercent', 'Profit change vs previous equal period', percentOrNull(Number(totals.profit || 0), Number(previous?.profit || 0))],
+    ['compare.revenuePercent', 'Revenue vs previous equal period', percentOrNull(Number(totals.revenue || 0), Number(previous?.revenue || 0))],
+    ['compare.unitsPercent', 'Units vs previous equal period', percentOrNull(Number(totals.units || 0), Number(previous?.units || 0))],
+    ['compare.returnsPercent', 'Returns vs previous equal period', percentOrNull(Number(totals.returns || 0), Number(previous?.returns || 0))],
+    ['compare.profitPercent', 'Profit vs previous equal period', percentOrNull(Number(totals.profit || 0), Number(previous?.profit || 0))],
   ];
   for (const [id, text, value] of deltas) {
     if (value != null) facts.push(fact(id, text, value, 'percent', periodKey));
