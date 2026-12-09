@@ -73,10 +73,15 @@ function writeExpected(timings) {
 const listeners = new Set();
 const failureListeners = new Set();
 
-const WATCHDOG_IDLE_TICKS = 30;
+// Starting PostgreSQL downloads and compiles the WebAssembly engine, which can
+// legitimately take minutes on a slow connection or a low-end device. Startup
+// stages therefore get a much longer grace period than the local seeding steps.
+const STAGE_IDLE_TICKS = { engine: 60, cluster: 180 };
+const DEFAULT_IDLE_TICKS = 90;
 let watchdogTimer = 0;
 let progressCount = 0;
 let watchedCount = 0;
+let watchedStage = "";
 let idleTicks = 0;
 
 let state = {
@@ -153,19 +158,23 @@ function startWatchdog() {
   if (typeof window === "undefined" || watchdogTimer) return;
   progressCount = 0;
   watchedCount = 0;
+  watchedStage = "";
   idleTicks = 0;
   watchdogTimer = window.setInterval(() => {
     if (!state.active) {
       idleTicks = 0;
+      watchedStage = "";
       return;
     }
-    if (progressCount !== watchedCount) {
+    if (progressCount !== watchedCount || state.stage !== watchedStage) {
       watchedCount = progressCount;
+      watchedStage = state.stage;
       idleTicks = 0;
       return;
     }
     idleTicks += 1;
-    if (idleTicks >= WATCHDOG_IDLE_TICKS) {
+    const limit = STAGE_IDLE_TICKS[state.stage] || DEFAULT_IDLE_TICKS;
+    if (idleTicks >= limit) {
       failPreparation(
         new Error(
           "Preparing the demo data stalled and did not finish. The database engine may not have downloaded, so check the connection and try again.",

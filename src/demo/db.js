@@ -1,7 +1,33 @@
 import { SCHEMA_SQL, SCHEMA_VERSION, TABLE_NAMES } from "./schema.js";
-import { beginPreparation, completeStage, onPreparationFailed, setStage } from "./progress.js";
+import {
+  beginPreparation,
+  completeStage,
+  failPreparation,
+  getProgress,
+  onPreparationFailed,
+  setStage,
+} from "./progress.js";
 
 const DB_NAME = "idb://warq-demo";
+
+// A failed engine download rejects inside PGlite's worker and can leave
+// `waitReady` pending forever. Surface that as a preparation failure straight
+// away instead of waiting for the idle watchdog.
+if (typeof window !== "undefined") {
+  const NETWORK_FAILURE =
+    /Failed to fetch|NetworkError|network error|Load failed|Importing a module script failed/i;
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    const message = String((reason && (reason.message || reason)) || "");
+    if (!message || !NETWORK_FAILURE.test(message)) return;
+    if (!getProgress().active) return;
+    failPreparation(
+      new Error(
+        "The database engine could not be downloaded. Check the connection and try again.",
+      ),
+    );
+  });
+}
 
 const JSON_COLUMNS = new Set([
   "products",
@@ -103,7 +129,7 @@ async function bootDatabase(generation) {
   const { PGlite } = await import("@electric-sql/pglite");
   if (generation !== dbGeneration) throw new Error("The database start-up was abandoned.");
   completeStage("engine", "The PostgreSQL engine has loaded.");
-  setStage("cluster", "Compiling PostgreSQL and creating the local database — the slowest step on a first visit.");
+  setStage("cluster", "Compiling PostgreSQL and creating the local database. The first visit downloads the engine, so this can take a minute on a slow connection.");
   const persistent = typeof indexedDB !== "undefined";
   const db = persistent ? new PGlite(DB_NAME) : new PGlite();
   await db.waitReady;

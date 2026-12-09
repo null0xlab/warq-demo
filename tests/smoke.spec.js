@@ -258,6 +258,9 @@ test.describe("demo preparation progress", () => {
   });
 
   test("a stalled engine download fails visibly and recovers on retry", async ({ page }) => {
+    // The startup watchdog intentionally allows a minute for a slow first
+    // download before reporting a stall, so this scenario needs extra time.
+    test.setTimeout(240000);
     const errors = trackErrors(page);
     let aborted = 0;
     await page.route(/pglite-.*\.wasm$/, async (route) => {
