@@ -8,6 +8,9 @@ const ADMIN_PUBLIC_NAMES = ['adminPasswordLogin'];
 const MUTATION_NAMES = new Set([
   'ensureUser',
   'updateProfile',
+  'updateLanguage',
+  'updateProfileImage',
+  'updateProductImage',
   'createStickerRequest',
   'requestAccess',
   'recordSale',
@@ -34,6 +37,8 @@ const MUTATION_NAMES = new Set([
   'sendNotification',
   'clearAiChat',
   'aiChat',
+  'aiBusinessAssistant',
+  'clearShopChat',
   'deleteAiMessage',
   'startSupportChat',
   'sendSupportMessage',
@@ -115,13 +120,40 @@ function client(authClient, publicNames = []) {
     return response.blob();
   }
 
+  // The demo has no streaming server. The deterministic local assistant produces
+  // the whole answer at once, so the adapter replays it in small chunks using the
+  // same callback contract as the production SSE stream.
+  async function streamBusinessAssistant(data = {}, { onPhase, onDelta } = {}) {
+    const timer = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    onPhase?.({ phase: 'thinking' });
+    await timer(80);
+    const result = await call('aiBusinessAssistant', data);
+    onPhase?.({ phase: 'writing' });
+    const text = String(result?.answer || '');
+    for (let index = 0; index < text.length; index += 32) {
+      onDelta?.(text.slice(index, index + 32));
+      await timer(8);
+    }
+    return result;
+  }
+
   return {
     sendVerificationEmail: () => call('sendVerificationEmail'),
     confirmEmailVerification: token => call('confirmEmailVerification', { token }),
     sendPasswordReset: email => call('sendPasswordReset', { email }),
     ensureUser: () => call('ensureUser'),
     updateProfile: data => call('updateProfile', data),
+    updateLanguage: language => call('updateLanguage', { language }),
+    updateProfileImage: data => call('updateProfileImage', data),
     dashboard: (data = {}) => call('getDashboard', data),
+    dashboardSummary: (data = {}) => call('dashboardSummary', data),
+    analyticsReport: (query = {}) => call('analytics/report', query),
+    analyticsCustomers: (query = {}) => call('analytics/customers', query),
+    analyticsWarranties: (query = {}) => call('analytics/warranties', query),
+    analyticsSales: (query = {}) => call('analytics/sales', query),
+    analyticsSalesExport: (query = {}) => call('analytics/salesExport', query),
+    analyticsExportData: (query = {}) => call('analytics/exportData', query),
+    updateProductImage: data => call('updateProductImage', data),
     createRequest: data => call('createStickerRequest', data),
     requestAccess: data => call('requestAccess', data),
     getQr: code => call('getQr', { code }),
@@ -158,6 +190,15 @@ function client(authClient, publicNames = []) {
     aiChat: message => call('aiChat', { message }),
     deleteAiMessage: messageId => call('deleteAiMessage', { messageId }),
     getAiInsights: () => call('getAiInsights'),
+    aiBusinessAssistant: data => call('aiBusinessAssistant', data),
+    aiBusinessAssistantStream: (data, options) => streamBusinessAssistant(data, options),
+    aiBusinessReportPage: data => call('aiBusinessReportPage', data),
+    getShopChat: () => call('getShopChat'),
+    clearShopChat: () => call('clearShopChat'),
+    businessInsights: query => call('businessInsights', query),
+    businessReport: data => call('businessReport', data),
+    productRankings: query => call('productRankings', query),
+    productPerformance: query => call('productPerformance', query),
 
     getSupportThread: () => call('getSupportThread'),
     startSupportChat: (data = {}) => call('startSupportChat', data),

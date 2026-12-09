@@ -10,9 +10,12 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import {
-  Bot,
+  ArrowDown,
+  Check,
   ChevronLeft,
+  ChevronRight,
   Clock3,
+  Copy,
   ImagePlus,
   LoaderCircle,
   MessageCircle,
@@ -21,6 +24,7 @@ import {
   Reply,
   Send,
   Shield,
+  Sparkles,
   Trash2,
   UserRound,
   X,
@@ -28,18 +32,289 @@ import {
 import { adminApi, api } from "./api";
 import { bindRealtimeSync } from "./realtime";
 import { formatBdPhoneNumber } from "./bd-locations";
+import { useI18n } from "./i18n";
+import { SearchBar } from "./search-bar";
+import { buildHaystack, matchesQuery } from "./search-utils";
 import "./chat-board.css";
 
-const QUICK_QUERIES = [
-  "How does WarQ work?",
-  "How do I activate a warranty?",
-  "How do I scan a QR code?",
-  "How can I request QR codes?",
-  "How does the subscription system work?",
-  "My QR code is not working",
-  "How can I contact the admin?",
-  "What is your WhatsApp number?",
+const SHOP_STARTERS = [
+  "Give me a complete business summary for the entire year.",
+  "Which products generated the highest profit?",
+  "Which customers generated the most profit for my business? Include names and phone numbers.",
+  "Based on seasonal sales trends, which products should I stock more of next?",
+  "এই মাসে আমার সবচেয়ে বেশি বিক্রি হওয়া পণ্য ও লাভ কত?",
 ];
+
+const MAX_SHOP_HISTORY = 6;
+const REPORT_PAGE_LIMIT = 50;
+
+function formatFactValue(fact) {
+  if (fact.unit === "BDT") {
+    return new Intl.NumberFormat("en-BD", {
+      style: "currency",
+      currency: "BDT",
+      maximumFractionDigits: 2,
+    }).format(Number(fact.value || 0));
+  }
+  if (fact.unit === "percent") return `${Number(fact.value || 0).toFixed(2)}%`;
+  if (fact.unit === "text" || fact.unit === "datetime" || fact.unit === "date") {
+    return String(fact.value ?? "");
+  }
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(fact.value || 0));
+}
+
+function formatTableValue(value, format) {
+  if (value == null || value === "") return "-";
+  if (format === "currency") {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return String(value);
+    return new Intl.NumberFormat("en-BD", {
+      style: "currency",
+      currency: "BDT",
+      maximumFractionDigits: 2,
+    }).format(number);
+  }
+  if (format === "percent") {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return String(value);
+    return `${number.toFixed(2)}%`;
+  }
+  if (format === "number") {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return String(value);
+    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(number);
+  }
+  return String(value);
+}
+
+function columnCellClass(column) {
+  const fmt = column?.format;
+  if (fmt === "currency" || fmt === "number" || fmt === "percent") return "is-num";
+  if (column?.key === "phone") return "is-phone";
+  return "";
+}
+
+function ChatDataTable({ table, period }) {
+  const initialRows = Array.isArray(table?.rows) ? table.rows : [];
+  const initialColumns = Array.isArray(table?.columns) ? table.columns : [];
+  const initialPagination = table?.pagination && typeof table.pagination === "object" ? table.pagination : null;
+  const reportKind = initialPagination?.report === "customers" || table?.type === "customers"
+    ? "customers"
+    : (table?.type === "sales" ? "sales" : null);
+  const [rows, setRows] = useState(initialRows);
+  const [pagination, setPagination] = useState(initialPagination);
+  const [ledger, setLedger] = useState(null);
+  const [pageBusy, setPageBusy] = useState(false);
+  const [pageError, setPageError] = useState("");
+
+  if (!table || initialRows.length === 0 || initialColumns.length === 0) return null;
+
+  const view = ledger || {
+    columns: initialColumns,
+    rows,
+    title: table.title,
+    pagination,
+  };
+  const columns = Array.isArray(view.columns) ? view.columns : [];
+  if (!columns.length || !Array.isArray(view.rows) || view.rows.length === 0) return null;
+  const activeReport = ledger ? "sales" : reportKind;
+  const activePagination = view.pagination;
+
+  const baseRequest = (source) => {
+    const fromDate = source?.fromDate || period?.fromDate || "";
+    const toDate = source?.toDate || period?.toDate || "";
+    if (!fromDate || !toDate) return null;
+    const body = { fromDate, toDate };
+    const fromMs = source?.fromMs ?? period?.fromMs;
+    const toMs = source?.toMs ?? period?.toMs;
+    if (fromMs != null && toMs != null) {
+      body.fromMs = fromMs;
+      body.toMs = toMs;
+    }
+    if (source?.status) body.status = source.status;
+    if (source?.sortBy) body.sortBy = source.sortBy;
+    return body;
+  };
+
+  const loadPage = async (offset, limit, report, apply) => {
+    const base = baseRequest(activePagination);
+    if (!base) return;
+    setPageBusy(true);
+    setPageError("");
+    try {
+      const page = await api.aiBusinessReportPage({ report, ...base, offset, limit });
+      apply(page.table);
+    } catch (err) {
+      setPageError(shopErrorMessage(err));
+    } finally {
+      setPageBusy(false);
+    }
+  };
+
+  const applySummaryPage = (nextTable) => {
+    setRows(Array.isArray(nextTable.rows) ? nextTable.rows : []);
+    setPagination(nextTable.pagination || null);
+  };
+
+  const applyLedgerPage = (nextTable) => {
+    setLedger({
+      columns: Array.isArray(nextTable.columns) ? nextTable.columns : [],
+      rows: Array.isArray(nextTable.rows) ? nextTable.rows : [],
+      title: nextTable.title,
+      pagination: nextTable.pagination || null,
+    });
+  };
+
+  const canPage = Boolean(activeReport && activePagination && activePagination.total > 0);
+  const offset = Number(activePagination?.offset) || 0;
+  const shownFrom = Number(activePagination?.shownFrom) || 0;
+  const shownTo = Number(activePagination?.shownTo) || 0;
+  const total = Number(activePagination?.total) || 0;
+  const hasMore = Boolean(activePagination?.hasMore);
+  const canPrev = offset > 0;
+
+  const goPrev = () => {
+    const nextOffset = Math.max(0, offset - REPORT_PAGE_LIMIT);
+    if (ledger) loadPage(nextOffset, REPORT_PAGE_LIMIT, "sales", applyLedgerPage);
+    else loadPage(nextOffset, REPORT_PAGE_LIMIT, activeReport, applySummaryPage);
+  };
+
+  const goNext = () => {
+    const nextOffset = offset + view.rows.length;
+    if (ledger) loadPage(nextOffset, REPORT_PAGE_LIMIT, "sales", applyLedgerPage);
+    else loadPage(nextOffset, REPORT_PAGE_LIMIT, activeReport, applySummaryPage);
+  };
+
+  const openLedger = () => {
+    loadPage(0, REPORT_PAGE_LIMIT, "sales", applyLedgerPage);
+  };
+
+  return (
+    <div className="chat-table-wrap">
+      {view.title ? <p className="chat-table-title">{view.title}</p> : null}
+      <div className="chat-table-scroll">
+        <table className="chat-data-table">
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column.key} scope="col" className={columnCellClass(column) || undefined}>
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {view.rows.map((row, index) => (
+              <tr key={row.id || `${table.type || "row"}-${index}`}>
+                {columns.map((column) => (
+                  <td key={column.key} className={columnCellClass(column) || undefined}>
+                    {formatTableValue(row[column.key], column.format)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {canPage ? (
+        <div className="chat-table-pager" aria-busy={pageBusy}>
+          <span className="chat-table-range">
+            {total ? `Showing ${shownFrom}–${shownTo} of ${total}` : ""}
+          </span>
+          <div className="chat-table-pager-actions">
+            {ledger ? (
+              <button
+                type="button"
+                className="chat-table-link"
+                onClick={() => { setLedger(null); setPageError(""); }}
+                disabled={pageBusy}
+              >
+                Back to summary
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="chat-table-page-btn"
+              onClick={goPrev}
+              disabled={pageBusy || !canPrev}
+              aria-label="Previous page"
+            >
+              <ChevronLeft size={14} aria-hidden />
+              <span>Prev</span>
+            </button>
+            <button
+              type="button"
+              className="chat-table-page-btn"
+              onClick={goNext}
+              disabled={pageBusy || !hasMore}
+              aria-label="Next page"
+            >
+              <span>Next</span>
+              <ChevronRight size={14} aria-hidden />
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {!ledger && table.type === "months" && period ? (
+        <div className="chat-table-pager">
+          <span className="chat-table-range">Monthly summary only</span>
+          <div className="chat-table-pager-actions">
+            <button
+              type="button"
+              className="chat-table-page-btn"
+              onClick={openLedger}
+              disabled={pageBusy}
+            >
+              <span>View all transactions</span>
+              <ChevronRight size={14} aria-hidden />
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {pageError ? <p className="chat-table-error" role="alert">{pageError}</p> : null}
+      {activePagination?.sourceTruncated ? (
+        <p className="chat-table-warn" role="status">
+          This range reached the server's record limit. Narrow the date range to include older records.
+        </p>
+      ) : null}
+      {pageBusy ? <p className="chat-table-loading" aria-live="polite">Loading records…</p> : null}
+    </div>
+  );
+}
+
+function shopErrorMessage(error) {
+  if (error?.code === "resource-exhausted") {
+    return "You reached today's request limit. Please try again after midnight Asia/Dhaka time.";
+  }
+  if (error?.code === "permission-denied") {
+    return "An active WarQ subscription is required. Open Subscription to continue.";
+  }
+  if (error?.code === "unauthenticated") return "Please sign in again to ask a business question.";
+  if (error?.code === "server/ai-not-configured") {
+    return "The shop assistant is not enabled on this server. Your draft is preserved.";
+  }
+  if (error?.code === "ai/invalid-output") {
+    return "The assistant could not produce a verified answer. Your draft is preserved; please try again.";
+  }
+  if (error?.code === "server/connection-failed" || error?.name === "TypeError") {
+    return "Could not reach the WarQ server. Your draft is preserved.";
+  }
+  return error?.message || "The shop assistant is temporarily unavailable. Your draft is preserved.";
+}
+
+function shopMessageFromHistory(message) {
+  return {
+    id: message.id,
+    role: message.role === "assistant" ? "assistant" : "user",
+    content: message.content || "",
+    facts: Array.isArray(message.facts) ? message.facts : [],
+    tables: Array.isArray(message.tables) ? message.tables : [],
+    period: message.period || null,
+    clarifyingQuestion: message.clarifyingQuestion || null,
+    refusal: Boolean(message.refusal),
+    createdAt: message.createdAt || new Date().toISOString(),
+  };
+}
 
 const WAITING_BANNER =
   "Your support request has been received. Please describe your problem in detail and upload any relevant screenshots or images. The administrator will review your request and respond as soon as they are available.";
@@ -47,7 +322,9 @@ const WAITING_BANNER =
 const CHAT_RETENTION_DAYS = 7;
 const DEFAULT_WHATSAPP = "01815533416";
 const CHAT_RETENTION_NOTICE =
-  "All messages, images, and conversation history from both the AI Chatbot and Admin Support Chat will be automatically and permanently deleted 7 days after each message or item is sent.";
+  "All messages, images, and conversation history from Admin Support Chat will be automatically and permanently deleted 7 days after each message or item is sent.";
+const SHOP_RETENTION_NOTICE =
+  "All messages and conversation history from My Shop Chat will be automatically and permanently deleted 7 days after each message is sent.";
 
 const imageUrlCache = new Map();
 
@@ -272,7 +549,8 @@ const AiMarkdown = memo(function AiMarkdown({ content, whatsapp = DEFAULT_WHATSA
   );
 });
 
-const ChatRetentionNotice = memo(function ChatRetentionNotice({ compact = false }) {
+const ChatRetentionNotice = memo(function ChatRetentionNotice({ compact = false, scope = "admin" }) {
+  const notice = scope === "shop" ? SHOP_RETENTION_NOTICE : CHAT_RETENTION_NOTICE;
   return (
     <div
       className={`chat-retention-notice${compact ? " is-compact" : ""}`}
@@ -282,7 +560,7 @@ const ChatRetentionNotice = memo(function ChatRetentionNotice({ compact = false 
       <Clock3 size={compact ? 15 : 18} aria-hidden />
       <div className="chat-retention-copy">
         <p>
-          <strong>Privacy Notice:</strong> {CHAT_RETENTION_NOTICE}
+          <strong>Privacy Notice:</strong> {notice}
         </p>
       </div>
     </div>
@@ -395,8 +673,9 @@ const ChatBubble = memo(function ChatBubble({
   onRequestEdit,
   onRequestReply,
 }) {
-  const isAi = mode === "ai";
-  const role = isAi ? msg.role : msg.senderRole;
+  const isShop = mode === "shop";
+  const conversational = isShop;
+  const role = conversational ? msg.role : msg.senderRole;
   const isSystem = role === "system";
   const isDeleted = Boolean(msg.deleted);
   const deletable = !isDeleted && canDeleteMessage(msg, mode, viewer);
@@ -404,6 +683,7 @@ const ChatBubble = memo(function ChatBubble({
   const replyable = canReplyMessage(msg, mode);
   const hasActions = deletable || editable || replyable;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const longPressTimer = useRef(null);
   const menuRef = useRef(null);
 
@@ -412,7 +692,7 @@ const ChatBubble = memo(function ChatBubble({
   if (isSystem) {
     bubbleClass = "system";
     label = "";
-  } else if (isAi) {
+  } else if (conversational) {
     const mine = role === "user";
     bubbleClass = mine ? "user" : "assistant";
     label = mine ? "You" : "WarQ Assistant";
@@ -425,10 +705,12 @@ const ChatBubble = memo(function ChatBubble({
     bubbleClass = mine ? "user" : "assistant";
     label = mine ? "You" : "Admin";
   }
-  const text = isAi ? msg.content : msg.text;
-  const renderMarkdown = !isDeleted && isAi && role === "assistant";
-  const showEdited = !isAi && !isDeleted && Boolean(msg.edited);
-  const replyTo = !isAi && msg.replyTo?.id ? msg.replyTo : null;
+  const text = conversational ? msg.content : msg.text;
+  const renderMarkdown = !isDeleted && conversational && role === "assistant";
+  const showEdited = !conversational && !isDeleted && Boolean(msg.edited);
+  const replyTo = !conversational && msg.replyTo?.id ? msg.replyTo : null;
+  const hasFacts = isShop && !isDeleted && Array.isArray(msg.facts) && msg.facts.length > 0;
+  const hasTables = isShop && !isDeleted && Array.isArray(msg.tables) && msg.tables.length > 0;
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -476,10 +758,47 @@ const ChatBubble = memo(function ChatBubble({
     onRequestReply?.(msg);
   };
 
+  const showCopy = isShop && !isDeleted && role === "assistant" && Boolean(text);
+
+  useEffect(() => {
+    if (!copied) return undefined;
+    const t = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(t);
+  }, [copied]);
+
+  const copyAnswer = async () => {
+    if (!text) return;
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== "undefined") {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) setCopied(true);
+  };
+
   return (
     <div
       className={`chat-bubble-row ${bubbleClass}${isDeleted ? " is-deleted" : ""}`}
-      id={!isAi && msg.id ? `chat-msg-${msg.id}` : undefined}
+      id={!conversational && msg.id ? `chat-msg-${msg.id}` : undefined}
       onTouchStart={startLongPress}
       onTouchEnd={clearLongPress}
       onTouchMove={clearLongPress}
@@ -491,7 +810,7 @@ const ChatBubble = memo(function ChatBubble({
       }}
     >
       <div
-        className={`chat-bubble ${bubbleClass}${hasActions ? " has-actions" : ""}${isDeleted ? " is-deleted" : ""}`}
+        className={`chat-bubble ${bubbleClass}${hasActions ? " has-actions" : ""}${isDeleted ? " is-deleted" : ""}${hasFacts ? " has-facts" : ""}${hasTables ? " has-tables" : ""}`}
         ref={menuRef}
       >
         {!isSystem ? (
@@ -501,6 +820,18 @@ const ChatBubble = memo(function ChatBubble({
               {msg.createdAt ? ` · ${formatStamp(msg.createdAt)}` : ""}
               {showEdited ? <span className="chat-edited-tag"> · Edited</span> : null}
             </span>
+            {showCopy ? (
+              <button
+                type="button"
+                className={`chat-copy-msg-btn${copied ? " is-copied" : ""}`}
+                onClick={copyAnswer}
+                aria-label={copied ? "Copied reply" : "Copy reply"}
+                title={copied ? "Copied" : "Copy answer"}
+              >
+                {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </button>
+            ) : null}
             {hasActions ? (
               <div className="chat-bubble-actions">
                 <button
@@ -592,7 +923,99 @@ const ChatBubble = memo(function ChatBubble({
                 <p className="chat-bubble-text">{text}</p>
               )
             ) : null}
-            {!isAi && msg.imageId ? <SupportImage imageId={msg.imageId} clientApi={clientApi} /> : null}
+            {isShop && !isDeleted && msg.refusal && !text ? (
+              <p className="chat-bubble-text">I can only answer questions about your own WarQ shop.</p>
+            ) : null}
+            {isShop && !isDeleted && msg.clarifyingQuestion ? (
+              <p className="chat-fact-question">{msg.clarifyingQuestion}</p>
+            ) : null}
+            {hasFacts ? (
+              <div className="chat-fact-grid" aria-label="Verified WarQ data">
+                {msg.facts.map((fact) => (
+                  <div className="chat-fact-card" key={fact.id || `${fact.label}-${fact.value}`}>
+                    <span className="chat-fact-label">{fact.label}</span>
+                    <strong className="chat-fact-value">{formatFactValue(fact)}</strong>
+                    <span className="chat-fact-meta">{fact.period || msg.period?.label || "WarQ data"}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {hasTables ? (
+              <div className="chat-table-list" aria-label="WarQ business records">
+                {msg.tables.map((table, index) => (
+                  <ChatDataTable key={`${table.type || "table"}-${index}`} table={table} period={msg.period} />
+                ))}
+              </div>
+            ) : null}
+            {isShop && !isDeleted && msg.period ? (
+              <p className="chat-fact-period">
+                Period: {msg.period.label}
+                {String(msg.period.label || "").includes("Asia/Dhaka") ? "" : " · Asia/Dhaka"}
+              </p>
+            ) : null}
+            {!conversational && msg.imageId ? <SupportImage imageId={msg.imageId} clientApi={clientApi} /> : null}
+          </>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const SHOP_PHASE_LABELS = {
+  thinking: "Thinking…",
+  understanding: "Understanding your question…",
+  fetching: "Checking your shop records…",
+  analyzing: "Calculating totals…",
+  composing: "Writing your answer…",
+  verifying: "Verifying every number…",
+};
+
+function shopPhaseLabel(phase) {
+  return SHOP_PHASE_LABELS[phase?.phase] || "Generating response…";
+}
+
+const ShopGeneratingBubble = memo(function ShopGeneratingBubble({
+  phase,
+  streamText = "",
+  whatsapp = DEFAULT_WHATSAPP,
+}) {
+  const label = shopPhaseLabel(phase);
+  const hasText = Boolean(streamText);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    setElapsedSec(0);
+    const id = setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <div className="chat-bubble-row assistant chat-generating-row" role="status" aria-live="polite">
+      <div className={`chat-bubble assistant chat-generating${hasText ? " has-stream" : ""}`}>
+        <div className="chat-generating-head">
+          <Sparkles size={14} aria-hidden />
+          <span>WarQ Assistant</span>
+          {elapsedSec > 0 ? <span className="chat-generating-timer">{elapsedSec}s</span> : null}
+        </div>
+        {hasText ? (
+          <div className="chat-generating-stream">
+            <AiMarkdown content={streamText} whatsapp={whatsapp} />
+          </div>
+        ) : (
+          <>
+            <div className="chat-generating-line">
+              <span className="chat-typing" aria-hidden>
+                <span />
+                <span />
+                <span />
+              </span>
+              <span className="chat-generating-label">{label}</span>
+            </div>
+            <span className="chat-generating-hint">
+              Aggregating records from your shop ledger…
+            </span>
           </>
         )}
       </div>
@@ -607,6 +1030,9 @@ const MessageList = memo(function MessageList({
   clientApi,
   whatsapp = DEFAULT_WHATSAPP,
   emptyText,
+  generating = false,
+  generatingPhase = null,
+  generatingText = "",
   onRequestDelete,
   onRequestEdit,
   onRequestReply,
@@ -614,6 +1040,14 @@ const MessageList = memo(function MessageList({
   const scrollerRef = useRef(null);
   const lastIdRef = useRef("");
   const scrollHeightRef = useRef(0);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+
+  const checkScrollPosition = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowJumpToLatest(distanceFromBottom > 180);
+  }, []);
 
   useEffect(() => {
     const el = scrollerRef.current;
@@ -625,12 +1059,24 @@ const MessageList = memo(function MessageList({
     if (lastId && lastId !== lastIdRef.current) {
       lastIdRef.current = lastId;
       el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
     } else if (prevHeight && el.scrollHeight !== prevHeight && !nearBottom) {
       // Keep viewport stable when a mid-thread message is removed/edited.
       el.scrollTop = Math.max(0, el.scrollTop - (prevHeight - el.scrollHeight));
     }
     scrollHeightRef.current = el.scrollHeight;
-  }, [messages]);
+  }, [messages, generating]);
+
+  useEffect(() => {
+    if (!generating) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (nearBottom) {
+      el.scrollTop = el.scrollHeight;
+      setShowJumpToLatest(false);
+    }
+  }, [generating, generatingPhase, generatingText]);
 
   // When the mobile keyboard resizes the visible area, keep the list pinned
   // to the newest message if the user was already reading from the bottom.
@@ -648,70 +1094,58 @@ const MessageList = memo(function MessageList({
     return () => vv.removeEventListener("resize", onResize);
   }, []);
 
-  if (!messages?.length) {
+  if (!messages?.length && !generating) {
     return <div className="chat-empty">{emptyText}</div>;
   }
 
   return (
-    <div className="chat-messages" ref={scrollerRef}>
-      {messages.map((msg) => (
-        <ChatBubble
-          key={msg.id}
-          msg={msg}
-          mode={mode}
-          viewer={viewer}
-          clientApi={clientApi}
-          whatsapp={whatsapp}
-          onRequestDelete={onRequestDelete}
-          onRequestEdit={onRequestEdit}
-          onRequestReply={onRequestReply}
-        />
-      ))}
-    </div>
-  );
-});
-
-const QuickQueries = memo(function QuickQueries({ onPick, disabled }) {
-  // Keep closed by default on phones so the composer stays visible.
-  const [open, setOpen] = useState(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
-    return window.matchMedia("(min-width: 721px)").matches;
-  });
-
-  return (
-    <div className={`chat-quick-dock ${open ? "is-open" : "is-closed"}`}>
-      <button
-        type="button"
-        className="chat-quick-toggle"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <span>Quick queries</span>
-        <span className="chat-quick-toggle-hint">{open ? "Hide" : "Show"}</span>
-      </button>
-      {open ? (
-        <div className="chat-quick-chips" role="list">
-          {QUICK_QUERIES.map((q) => (
-            <button
-              key={q}
-              type="button"
-              className="chat-quick-chip"
-              role="listitem"
-              onClick={() => onPick(q)}
-              disabled={disabled}
-            >
-              {q}
-            </button>
-          ))}
-        </div>
+    <div className="chat-messages-wrap">
+      <div className="chat-messages" ref={scrollerRef} onScroll={checkScrollPosition}>
+        {messages.map((msg) => (
+          <ChatBubble
+            key={msg.id}
+            msg={msg}
+            mode={mode}
+            viewer={viewer}
+            clientApi={clientApi}
+            whatsapp={whatsapp}
+            onRequestDelete={onRequestDelete}
+            onRequestEdit={onRequestEdit}
+            onRequestReply={onRequestReply}
+          />
+        ))}
+        {generating ? (
+          <ShopGeneratingBubble
+            phase={generatingPhase}
+            streamText={generatingText}
+            whatsapp={whatsapp}
+          />
+        ) : null}
+      </div>
+      {showJumpToLatest ? (
+        <button
+          type="button"
+          className="chat-jump-bottom-btn"
+          onClick={() => {
+            const el = scrollerRef.current;
+            if (!el) return;
+            el.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
+            setShowJumpToLatest(false);
+          }}
+          aria-label="Jump to latest message"
+        >
+          <ArrowDown size={14} aria-hidden />
+          <span>Latest</span>
+        </button>
       ) : null}
     </div>
   );
 });
 
-export function ChatBoard({ onBack }) {
-  const [mode, setMode] = useState("ai");
-  const [aiMessages, setAiMessages] = useState([]);
+export function ChatBoard({ onBack, businessAssistantEnabled = false }) {
+  const { t } = useI18n();
+  const [mode, setMode] = useState(businessAssistantEnabled ? "shop" : "admin");
+  const [shopMessages, setShopMessages] = useState([]);
   const [support, setSupport] = useState({
     thread: null,
     messages: [],
@@ -723,8 +1157,9 @@ export function ChatBoard({ onBack }) {
   const [draft, setDraft] = useState("");
   const [pendingImage, setPendingImage] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [shopPhase, setShopPhase] = useState(null);
+  const [shopStreamText, setShopStreamText] = useState("");
   const [error, setError] = useState("");
-  const [booting, setBooting] = useState(true);
   const [adminJoinedNotice, setAdminJoinedNotice] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -733,13 +1168,36 @@ export function ChatBoard({ onBack }) {
   const fileRef = useRef(null);
   const composerRef = useRef(null);
   const prevAdminJoined = useRef(false);
-  const aiFpRef = useRef("");
   const supportFpRef = useRef("");
+  const supportStartRef = useRef(false);
+  const shopLoadedRef = useRef(false);
   const busyRef = useRef(false);
 
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
+
+  // Restore the My Shop transcript. The server stores each turn for 7 days
+  // (the Privacy Notice shown in shop mode), so the conversation survives a
+  // reload until its own retention window expires.
+  useEffect(() => {
+    if (!businessAssistantEnabled || mode !== "shop" || shopLoadedRef.current) return undefined;
+    shopLoadedRef.current = true;
+    let alive = true;
+    (async () => {
+      try {
+        const data = await api.getShopChat();
+        if (!alive) return;
+        const history = (data.messages || []).map(shopMessageFromHistory);
+        setShopMessages((prev) => (prev.length ? prev : history));
+      } catch {
+        // History is optional; asking a new question still works.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [businessAssistantEnabled, mode]);
 
   // Lock page scroll while Chat Board is open (only the message pane scrolls).
   useEffect(() => {
@@ -819,14 +1277,6 @@ export function ChatBoard({ onBack }) {
     };
   }, []);
 
-  const applyAiMessages = useCallback((messages) => {
-    const next = messages || [];
-    const fp = fingerprintMessages(next);
-    if (fp === aiFpRef.current) return;
-    aiFpRef.current = fp;
-    setAiMessages(next);
-  }, []);
-
   const applySupport = useCallback((data) => {
     const messages = data.messages || [];
     const fp = `${fingerprintThread(data.thread)}|${fingerprintMessages(messages)}|${data.queuePosition || ""}`;
@@ -847,36 +1297,34 @@ export function ChatBoard({ onBack }) {
     return true;
   }, []);
 
-  const loadAi = useCallback(async () => {
-    const data = await api.getAiChat();
-    applyAiMessages(data.messages || []);
-    if (data.whatsapp) {
-      setSupport((prev) => (prev.whatsapp === data.whatsapp ? prev : { ...prev, whatsapp: data.whatsapp }));
-    }
-  }, [applyAiMessages]);
-
   const loadSupport = useCallback(async () => {
     if (busyRef.current) return;
     const data = await api.getSupportThread();
     applySupport(data);
   }, [applySupport]);
 
+  // Opening Chat in Admin mode must behave like choosing the Admin tab:
+  // create or reuse the support thread once so the composer is ready.
   useEffect(() => {
+    if (mode !== "admin" || support.thread || supportStartRef.current) return undefined;
+    supportStartRef.current = true;
     let alive = true;
     (async () => {
-      setBooting(true);
       try {
-        await loadAi();
+        const data = await api.startSupportChat({});
+        if (alive) applySupport(data);
       } catch (err) {
-        if (alive) setError(err?.message || "Could not load Chat Board.");
-      } finally {
-        if (alive) setBooting(false);
+        if (alive) setError(err?.message || "Could not start support chat.");
       }
     })();
     return () => {
       alive = false;
     };
-  }, [loadAi]);
+  }, [mode, support.thread, applySupport]);
+
+  useEffect(() => {
+    if (!businessAssistantEnabled && mode === "shop") setMode("admin");
+  }, [businessAssistantEnabled, mode]);
 
   useEffect(() => {
     if (mode !== "admin") return undefined;
@@ -907,35 +1355,67 @@ export function ChatBoard({ onBack }) {
     return null;
   }, [mode, support.thread, support.queuePosition]);
 
-  const sendAi = useCallback(
+  const sendShop = useCallback(
     async (text) => {
-      const message = String(text || "").trim();
-      if (!message || busyRef.current) return;
+      const question = String(text || "").trim();
+      if (!question || busyRef.current) return;
+      const history = shopMessages
+        .filter((message) => message.role === "user" || message.role === "assistant")
+        .slice(-MAX_SHOP_HISTORY)
+        .map((message) => ({ role: message.role, content: message.content }));
+      // Lock synchronously so a double click or a second Enter press cannot
+      // start a duplicate request before React re-renders the disabled button.
+      busyRef.current = true;
       setBusy(true);
+      setShopPhase({ phase: "thinking" });
+      setShopStreamText("");
       setError("");
       setDraft("");
       const optimistic = {
-        id: `local-${Date.now()}`,
+        id: `shop-user-${Date.now()}`,
         role: "user",
-        content: message,
+        content: question,
         createdAt: new Date().toISOString(),
       };
-      setAiMessages((prev) => {
-        const next = [...prev, optimistic];
-        aiFpRef.current = fingerprintMessages(next);
-        return next;
-      });
+      setShopMessages((prev) => [...prev, optimistic]);
+      let streamed = "";
       try {
-        const data = await api.aiChat(message);
-        applyAiMessages(data.messages || []);
+        const result = await api.aiBusinessAssistantStream(
+          { message: question, history },
+          {
+            onPhase: (info) => setShopPhase(info),
+            onDelta: (chunk) => {
+              streamed += chunk;
+              setShopStreamText(streamed);
+            },
+          },
+        );
+        setShopMessages((prev) => [
+          ...prev,
+          {
+            id: `shop-ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            role: "assistant",
+            content: result.answer || "",
+            clarifyingQuestion: result.clarifyingQuestion || "",
+            facts: Array.isArray(result.facts) ? result.facts : [],
+            tables: Array.isArray(result.tables) ? result.tables : [],
+            period: result.period || null,
+            refusal: Boolean(result.refusal),
+            createdAt: new Date().toISOString(),
+          },
+        ]);
       } catch (err) {
-        setError(err?.message || "Assistant is unavailable right now.");
-        await loadAi().catch(() => {});
+        setShopMessages((prev) => prev.filter((message) => message.id !== optimistic.id));
+        setDraft(question);
+        setError(shopErrorMessage(err));
       } finally {
+        busyRef.current = false;
         setBusy(false);
+        setShopPhase(null);
+        setShopStreamText("");
       }
     },
-    [applyAiMessages, loadAi],
+    [shopMessages],
   );
 
   const sendSupport = useCallback(async () => {
@@ -1069,19 +1549,19 @@ export function ChatBoard({ onBack }) {
     }
   };
 
-  const clearAi = async () => {
-    if (busyRef.current || !aiMessages.length) return;
+  const clearShop = useCallback(async () => {
+    if (busyRef.current) return;
     setBusy(true);
+    setError("");
     try {
-      await api.clearAiChat();
-      aiFpRef.current = "";
-      setAiMessages([]);
+      await api.clearShopChat();
+      setShopMessages([]);
     } catch (err) {
-      setError(err?.message || "Could not clear chat.");
+      setError(err?.message || "Could not clear shop chat.");
     } finally {
       setBusy(false);
     }
-  };
+  }, []);
 
   const requestDeleteMessage = useCallback((msg) => {
     if (mode !== "admin" || !msg?.id || msg.deleted) return;
@@ -1139,7 +1619,7 @@ export function ChatBoard({ onBack }) {
     }
   }, [pendingDelete, deleting, mode, loadSupport]);
 
-  const switchMode = async (next) => {
+  const switchMode = (next) => {
     if (next === mode) return;
     setMode(next);
     setError("");
@@ -1148,28 +1628,16 @@ export function ChatBoard({ onBack }) {
     setEditingMessage(null);
     setReplyingTo(null);
     setAdminJoinedNotice(false);
-    if (next === "admin") {
-      setBusy(true);
-      try {
-        const data = await api.startSupportChat({});
-        applySupport(data);
-        prevAdminJoined.current = data.thread?.status === "active";
-      } catch (err) {
-        setError(err?.message || "Could not start support chat.");
-      } finally {
-        setBusy(false);
-      }
-    }
   };
 
   const onSubmit = (event) => {
     event.preventDefault();
-    if (mode === "ai") sendAi(draft);
+    if (mode === "shop") sendShop(draft);
     else if (editingMessage) saveEditMessage();
     else sendSupport();
   };
 
-  const activeMessages = mode === "ai" ? aiMessages : support.messages;
+  const activeMessages = mode === "shop" ? shopMessages : support.messages;
   const isEditing = mode === "admin" && Boolean(editingMessage);
   const isReplying = mode === "admin" && Boolean(replyingTo) && !isEditing;
   const whatsappNumber = support.whatsapp || DEFAULT_WHATSAPP;
@@ -1182,38 +1650,40 @@ export function ChatBoard({ onBack }) {
             type="button"
             className="chat-back-btn"
             onClick={() => (typeof onBack === "function" ? onBack() : window.history.back())}
-            aria-label="Back to Dashboard"
+            aria-label={t("common.backToDashboard")}
           >
             <ChevronLeft size={22} aria-hidden />
-            <span>Back</span>
+            <span>{t("common.back")}</span>
           </button>
           <div className="chat-board-topbar-title">
-            <strong>Chat Board</strong>
-            <small>{mode === "ai" ? "WarQ Assistant" : "Admin Support"}</small>
+            <strong>{t("nav.chat")}</strong>
+            <small>{t("chat.subtitle")}</small>
           </div>
         </div>
-        <div className="chat-mode-switch" role="tablist" aria-label="Chat mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "ai"}
-            className={mode === "ai" ? "active" : ""}
-            onClick={() => switchMode("ai")}
-          >
-            <Bot size={15} aria-hidden />
-            <span>General</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "admin"}
-            className={mode === "admin" ? "active" : ""}
-            onClick={() => switchMode("admin")}
-          >
-            <Shield size={15} aria-hidden />
-            <span>Admin</span>
-          </button>
-        </div>
+        {businessAssistantEnabled ? (
+          <div className="chat-mode-switch" role="tablist" aria-label="Chat mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "shop"}
+              className={mode === "shop" ? "active" : ""}
+              onClick={() => switchMode("shop")}
+            >
+              <Sparkles size={15} aria-hidden />
+              <span>My Shop</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "admin"}
+              className={mode === "admin" ? "active" : ""}
+              onClick={() => switchMode("admin")}
+            >
+              <Shield size={15} aria-hidden />
+              <span>Admin</span>
+            </button>
+          </div>
+        ) : null}
       </header>
 
       {error ? (
@@ -1244,34 +1714,48 @@ export function ChatBoard({ onBack }) {
 
       <div className={`chat-shell mode-${mode}`}>
         <div className="chat-main">
-          <ChatRetentionNotice />
-          {booting ? (
-            <div className="chat-empty">
-              <LoaderCircle className="spin" size={20} /> Loading…
-            </div>
-          ) : (
-            <MessageList
-              mode={mode}
-              messages={activeMessages}
-              clientApi={api}
-              whatsapp={whatsappNumber}
-              onRequestDelete={mode === "admin" ? requestDeleteMessage : undefined}
-              onRequestEdit={mode === "admin" ? startEditMessage : undefined}
-              onRequestReply={mode === "admin" ? startReplyMessage : undefined}
-              emptyText={
-                mode === "ai"
-                  ? "Ask about WarQ features, warranties, QR codes, or subscriptions."
-                  : "Describe your issue and upload screenshots if needed."
-              }
-            />
-          )}
+          <ChatRetentionNotice scope={mode} />
+          <MessageList
+            mode={mode}
+            messages={activeMessages}
+            clientApi={api}
+            whatsapp={whatsappNumber}
+            generating={mode === "shop" && Boolean(shopPhase)}
+            generatingPhase={shopPhase}
+            generatingText={mode === "shop" ? shopStreamText : ""}
+            onRequestDelete={mode === "admin" ? requestDeleteMessage : undefined}
+            onRequestEdit={mode === "admin" ? startEditMessage : undefined}
+            onRequestReply={mode === "admin" ? startReplyMessage : undefined}
+            emptyText={
+              mode === "shop" ? (
+                <div className="chat-shop-empty">
+                  <Sparkles size={26} aria-hidden />
+                  <strong>Ask about your shop</strong>
+                  <span>
+                    Sales, revenue, products, returns, warranties or your subscription — in Bengali, English or
+                    Banglish. Every number comes from your WarQ records.
+                  </span>
+                  <div className="chat-shop-starters">
+                    {SHOP_STARTERS.map((starter) => (
+                      <button
+                        key={starter}
+                        type="button"
+                        onClick={() => sendShop(starter)}
+                        disabled={busy}
+                      >
+                        {starter}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                "Describe your issue and upload screenshots if needed."
+              )
+            }
+          />
         </div>
 
         <div className="chat-footer">
-          {mode === "ai" ? (
-            <QuickQueries onPick={sendAi} disabled={busy || booting} />
-          ) : null}
-
           {pendingImage && !isEditing ? (
             <div className="chat-pending-image">
               <img src={pendingImage.dataUrl} alt="Pending upload preview" />
@@ -1304,8 +1788,24 @@ export function ChatBoard({ onBack }) {
             </div>
           ) : null}
 
+          {mode === "shop" && !busy && !isEditing && !isReplying && shopMessages.length > 0 ? (
+            <div className="chat-quick-prompts" role="region" aria-label="Quick business prompts">
+              {SHOP_STARTERS.slice(0, 4).map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  className="chat-quick-prompt-chip"
+                  onClick={() => sendShop(starter)}
+                  disabled={busy}
+                >
+                  {starter}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           <form
-            className={`chat-composer ${mode === "ai" ? "ai-mode" : "admin-mode"}${isEditing ? " is-editing" : ""}`}
+            className={`chat-composer ${mode === "admin" ? "admin-mode" : "shop-mode"}${isEditing ? " is-editing" : ""}`}
             onSubmit={onSubmit}
           >
             {mode === "admin" && !isEditing ? (
@@ -1339,12 +1839,12 @@ export function ChatBoard({ onBack }) {
                   ? "Edit your message…"
                   : isReplying
                     ? "Write a reply…"
-                    : mode === "ai"
-                      ? "Ask about WarQ…"
+                    : mode === "shop"
+                      ? "Ask about your shop…"
                       : "Describe your problem…"
               }
               rows={1}
-              disabled={busy}
+              aria-label={isEditing ? "Edit message" : "Write a message"}
               onKeyDown={(e) => {
                 if (e.key === "Escape" && isEditing) {
                   e.preventDefault();
@@ -1357,19 +1857,20 @@ export function ChatBoard({ onBack }) {
                   return;
                 }
                 if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.nativeEvent?.isComposing || e.isComposing) return;
                   e.preventDefault();
                   onSubmit(e);
                 }
               }}
             />
 
-            {mode === "ai" ? (
+            {mode === "shop" ? (
               <button
                 type="button"
                 className="chat-icon-btn"
-                onClick={clearAi}
-                disabled={busy || !aiMessages.length}
-                aria-label="Clear AI chat"
+                onClick={clearShop}
+                disabled={busy || !shopMessages.length}
+                aria-label="Clear shop chat"
                 title="Clear conversation"
               >
                 <Trash2 size={16} />
@@ -1380,9 +1881,11 @@ export function ChatBoard({ onBack }) {
               type="submit"
               className="chat-send-btn"
               disabled={busy || (!draft.trim() && !pendingImage) || (isEditing && !draft.trim())}
+              aria-busy={busy || undefined}
               aria-label={isEditing ? "Save edited message" : "Send message"}
+              title={busy ? "Please wait for the current answer" : undefined}
             >
-              {busy ? (
+              {busy && mode === "admin" ? (
                 <LoaderCircle size={18} className="spin" />
               ) : isEditing ? (
                 <Pencil size={18} />
@@ -1395,9 +1898,10 @@ export function ChatBoard({ onBack }) {
 
           <p className="chat-footnote">
             WhatsApp: <WhatsAppLink phone={whatsappNumber} />
-            {mode === "ai" ? " · WarQ topics only" : " · Images enabled"}
-            {" · "}
-            Each item auto-deletes after {CHAT_RETENTION_DAYS} days
+            {mode === "shop"
+              ? " · Answers from your shop data"
+              : " · Images enabled"}
+            {` · Each item auto-deletes after ${CHAT_RETENTION_DAYS} days`}
           </p>
         </div>
       </div>
@@ -1454,6 +1958,7 @@ export function AdminSupportPanel({ busy: parentBusy }) {
   const [pendingImage, setPendingImage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [queueQuery, setQueueQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -1812,6 +2317,33 @@ export function AdminSupportPanel({ busy: parentBusy }) {
   const isEditing = Boolean(editingMessage);
   const isReplying = Boolean(replyingTo) && !isEditing;
 
+  const matchesQueueItem = (item) => {
+    const account = item.user || {};
+    return matchesQuery(
+      buildHaystack([
+        account.name,
+        account.shopName,
+        account.email,
+        account.mobile,
+        item.userName,
+        item.userShopName,
+        item.userEmail,
+        item.lastMessagePreview,
+      ]),
+      queueQuery,
+    );
+  };
+  const queueFiltering = Boolean(queueQuery.trim());
+  const waitingList = useMemo(
+    () => (queueFiltering ? (queue.waiting || []).filter(matchesQueueItem) : (queue.waiting || [])),
+    [queue.waiting, queueQuery],
+  );
+  const activeList = useMemo(
+    () => (queueFiltering ? (queue.active || []).filter(matchesQueueItem) : (queue.active || [])),
+    [queue.active, queueQuery],
+  );
+  const visibleQueueCount = waitingList.length + activeList.length;
+
   return (
     <div className="admin-support-layout">
       <aside className="admin-support-queue panel">
@@ -1830,26 +2362,39 @@ export function AdminSupportPanel({ busy: parentBusy }) {
             <span className="pill success">{queue.activeCount} active</span>
           </div>
         )}
+        <SearchBar
+          className="support-queue-search"
+          fieldClass=""
+          value={queueQuery}
+          onChange={setQueueQuery}
+          placeholder="Search queue by name, shop, email or phone…"
+          label="Search support queue"
+          resultsText={queueFiltering ? `${visibleQueueCount} match${visibleQueueCount === 1 ? "" : "es"}` : ""}
+        />
         {notice ? <div className="chat-alert live">{notice}</div> : null}
         {error ? <div className="chat-alert error">{error}</div> : null}
 
         <div className="support-queue-body">
           <h3 className="support-section-title">Waiting</h3>
-          {queue.waiting?.length ? (
-            queue.waiting.map((item) => (
+          {waitingList.length ? (
+            waitingList.map((item) => (
               <QueueCard key={item.id} item={item} onOpen={openThread} activeId={selected?.thread?.id} />
             ))
           ) : (
-            <p className="support-empty">No users waiting.</p>
+            <p className="support-empty">
+              {queueFiltering ? "No waiting users match your search." : "No users waiting."}
+            </p>
           )}
 
           <h3 className="support-section-title">Active</h3>
-          {queue.active?.length ? (
-            queue.active.map((item) => (
+          {activeList.length ? (
+            activeList.map((item) => (
               <QueueCard key={item.id} item={item} onOpen={openThread} activeId={selected?.thread?.id} />
             ))
           ) : (
-            <p className="support-empty">No active conversations.</p>
+            <p className="support-empty">
+              {queueFiltering ? "No active conversations match your search." : "No active conversations."}
+            </p>
           )}
         </div>
 
@@ -1985,7 +2530,7 @@ export function AdminSupportPanel({ busy: parentBusy }) {
                   isEditing ? "Edit your message…" : isReplying ? "Write a reply…" : "Reply to the merchant…"
                 }
                 rows={1}
-                disabled={busy}
+                aria-label={isEditing ? "Edit message" : "Reply to the merchant"}
                 onKeyDown={(e) => {
                   if (e.key === "Escape" && isEditing) {
                     e.preventDefault();
@@ -1998,6 +2543,7 @@ export function AdminSupportPanel({ busy: parentBusy }) {
                     return;
                   }
                   if (e.key === "Enter" && !e.shiftKey) {
+                    if (e.nativeEvent?.isComposing || e.isComposing) return;
                     e.preventDefault();
                     send(e);
                   }

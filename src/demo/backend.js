@@ -1,6 +1,17 @@
 import { createDemoDatabase, FieldValue } from "./firestore.js";
 import { cache } from "./cache.js";
-import { autoId } from "./db.js";
+import { autoId, query as sqlQuery } from "./db.js";
+import {
+  getAnalyticsCustomers,
+  getAnalyticsReport,
+  getAnalyticsWarranties,
+  getDashboardSummary,
+  getExportPeriodRecords,
+  getFilteredSalesForExport,
+  getPaginatedSales,
+} from "./analytics.js";
+import { getProductRankings } from "./product-rankings.js";
+import { buildBusinessInsights, buildBusinessReport } from "./insights.js";
 import {
   auth,
   adminAuth,
@@ -312,6 +323,23 @@ async function pricing() {
   const value = pricingFrom((await db.doc(SETTINGS).get()).data());
   await cache.set("pricing:current", value, 60);
   return value;
+}
+
+// The in-browser analytics engine only needs a `query(sql, params)` surface,
+// which is exactly what the demo database exposes.
+const analyticsDb = { query: (sql, params) => sqlQuery(sql, params) };
+
+// Feature switches for the static demo. Features that need private production
+// infrastructure (AI model proxy, public support triage, claim risk scoring)
+// are reported honestly so the UI hides or replaces them instead of failing.
+function featureFlags() {
+  return {
+    businessAssistant: true,
+    insights: true,
+    reportAi: true,
+    riskFlags: false,
+    supportRequests: false,
+  };
 }
 
 function products(data) {
@@ -1187,6 +1215,7 @@ async function getDashboardHandler(request) {
   const payload = {
     user,
     pricing: currentPricing,
+    features: featureFlags(),
     qrs,
     sales,
     requests,
@@ -3696,7 +3725,320 @@ async function updateClaimStatusHandler(request) {
   return { ok: true, claim: attachClaimQr(stored, qrMap.get(stored.qrId) || qrMap.get(stored.qrCode)) };
 }
 
+async function dashboardSummaryHandler(request) {
+  const { token, user } = await customer(request);
+  const body = request.body || {};
+  const summary = await getDashboardSummary(analyticsDb, {
+    ownerId: token.uid,
+    fromDate: body.fromDate,
+    toDate: body.toDate,
+    periodType: body.periodType,
+    bypassCache: Boolean(body.fresh),
+  });
+  const [noteSnap, accessSnap, currentPricing] = await Promise.all([
+    db.collection("notifications").where("recipientId", "==", token.uid).limit(50).get(),
+    db.collection("accessRequests").where("ownerId", "==", token.uid).get(),
+    pricing(),
+  ]);
+  const notifications = noteSnap.docs
+    .map((document) => ({ id: document.id, ...plain(document.data()) }))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .slice(0, 50);
+  const accessRequests = accessSnap.docs
+    .map((document) => ({ id: document.id, ...plain(document.data()) }))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  return {
+    user,
+    pricing: currentPricing,
+    features: featureFlags(),
+    notifications,
+    accessRequests,
+    summaryOnly: true,
+    ...summary,
+  };
+}
+
+async function analyticsFromRequest(request, load) {
+  const { token } = await customer(request);
+  const query = request.body || {};
+  try {
+    return await load({ ownerId: token.uid, ...query });
+  } catch (error) {
+    if (error && error.status && error.code) fail(error.status, error.code, error.message);
+    throw error;
+  }
+}
+
+const analyticsReportHandler = (request) =>
+  analyticsFromRequest(request, (options) => getAnalyticsReport(analyticsDb, options));
+const analyticsCustomersHandler = (request) =>
+  analyticsFromRequest(request, (options) => getAnalyticsCustomers(analyticsDb, options));
+const analyticsWarrantiesHandler = (request) =>
+  analyticsFromRequest(request, (options) => getAnalyticsWarranties(analyticsDb, options));
+const analyticsSalesHandler = (request) =>
+  analyticsFromRequest(request, (options) => getPaginatedSales(analyticsDb, options));
+const analyticsSalesExportHandler = (request) =>
+  analyticsFromRequest(request, (options) => getFilteredSalesForExport(analyticsDb, options));
+const analyticsExportDataHandler = (request) =>
+  analyticsFromRequest(request, (options) => getExportPeriodRecords(analyticsDb, options));
+
+async function productRankingsHandler(request) {
+  const { token } = await subscribed(request);
+  const query = request.body || {};
+  try {
+    return await getProductRankings(analyticsDb, {
+      ownerId: token.uid,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      search: query.search,
+      sort: query.sort,
+      dir: query.dir,
+      page: query.page,
+      pageSize: query.pageSize,
+      includeZero: query.includeZero === true || query.includeZero === "true" || query.includeZero === "1",
+    });
+  } catch (error) {
+    if (error && error.status && error.code) fail(error.status, error.code, error.message);
+    throw error;
+  }
+}
+
+async function productPerformanceHandler(request) {
+  const { token } = await customer(request);
+  const query = request.body || {};
+  try {
+    return await getProductRankings(analyticsDb, {
+      ownerId: token.uid,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      search: query.search,
+      sort: query.sort,
+      dir: query.dir,
+      page: query.page,
+      pageSize: query.pageSize,
+      includeZero: query.includeZero === true || query.includeZero === "true" || query.includeZero === "1",
+    });
+  } catch (error) {
+    if (error && error.status && error.code) fail(error.status, error.code, error.message);
+    throw error;
+  }
+}
+
+async function updateLanguageHandler(request) {
+  const { token } = await customer(request);
+  const language = String(request.body?.language || "").trim().toLowerCase();
+  if (!["en", "bn"].includes(language)) {
+    fail(400, "invalid-argument", 'Language must be "en" or "bn".');
+  }
+  const ref = db.doc(`users/${token.uid}`);
+  await ref.set({ language, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  cache.del(`dashboard:${token.uid}`);
+  return { ok: true, language, user: plain((await ref.get()).data()) };
+}
+
+async function updateProfileImageHandler(request) {
+  const { token } = await customer(request);
+  const ref = db.doc(`users/${token.uid}`);
+  const remove = request.body?.remove === true;
+  const dataUrl = typeof request.body?.profileImageDataUrl === "string" ? request.body.profileImageDataUrl : "";
+  let photoUrl = null;
+  if (!remove) {
+    if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(dataUrl)) {
+      fail(400, "invalid-argument", "Choose an image to upload, or request removal.");
+    }
+    if (dataUrl.length > 1_000_000) {
+      fail(400, "invalid-argument", "That profile picture is too large.");
+    }
+    photoUrl = dataUrl;
+  }
+  await ref.set({ photoUrl, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return { user: plain((await ref.get()).data()) };
+}
+
+async function updateProductImageHandler(request) {
+  const { token } = await subscribed(request);
+  const groupId = text(request.body?.groupId, "product folder", 200);
+  const dataUrl = typeof request.body?.productImageDataUrl === "string" ? request.body.productImageDataUrl : "";
+  const explicitUrl = typeof request.body?.productImageUrl === "string" ? request.body.productImageUrl : "";
+  const groupSnap = await db.doc(`qrGroups/${groupId}`).get();
+  if (!groupSnap.exists || groupSnap.data().ownerId !== token.uid) {
+    fail(404, "not-found", "This product folder was not found.");
+  }
+  let imageUrl = null;
+  if (dataUrl) {
+    if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(dataUrl)) {
+      fail(400, "invalid-argument", "Upload a PNG, JPEG, WebP or GIF image.");
+    }
+    if (dataUrl.length > 2_500_000) {
+      fail(400, "invalid-argument", "That image is too large. Choose one under about 1.8 MB.");
+    }
+    imageUrl = dataUrl;
+  } else if (explicitUrl) {
+    if (!/^https?:\/\/\S+$/i.test(explicitUrl)) {
+      fail(400, "invalid-argument", "Provide a valid http(s) image URL or upload an image file.");
+    }
+    imageUrl = explicitUrl;
+  } else {
+    fail(400, "invalid-argument", "Upload an image or provide an image URL.");
+  }
+  const groupKeyOf = (qr) =>
+    qr.groupId || `${qr.requestId}_${String(qr.productId || qr.productName).replace(/[^A-Za-z0-9_-]/g, "_")}`;
+  const owned = await db.collection("qrs").where("ownerId", "==", token.uid).get();
+  const inFolder = owned.docs.filter((document) => groupKeyOf(document.data()) === groupId);
+  for (const document of inFolder) {
+    await document.ref.set({ productImageUrl: imageUrl, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  }
+  await groupSnap.ref.set({ productImageUrl: imageUrl, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  cache.del(`dashboard:${token.uid}`);
+  await audit(token.uid, "product_image_updated", groupId, { imageUrl: imageUrl.slice(0, 32), qrCount: inFolder.length });
+  return { groupId, productImageUrl: imageUrl, updatedQrs: inFolder.length };
+}
+
+async function businessInsightsHandler(request) {
+  const { token, user } = await customer(request);
+  const query = request.body || {};
+  try {
+    return await buildBusinessInsights(analyticsDb, {
+      ownerId: token.uid,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      user,
+    });
+  } catch (error) {
+    if (error && error.status && error.code) fail(error.status, error.code, error.message);
+    throw error;
+  }
+}
+
+async function businessReportHandler(request) {
+  const { token, user } = await customer(request);
+  const query = request.body || {};
+  const insights = await buildBusinessInsights(analyticsDb, {
+    ownerId: token.uid,
+    fromDate: query.fromDate,
+    toDate: query.toDate,
+    user,
+  });
+  return buildBusinessReport(insights, { language: query.language === "bn" ? "bn" : query.language === "banglish" ? "banglish" : "en" });
+}
+
+async function aiBusinessAssistantHandler(request) {
+  const { token, user } = await customer(request);
+  const message = text(request.body?.message, "message", 2000);
+  await db.collection("aiChatMessages").add({
+    ownerId: token.uid,
+    role: "user",
+    content: message,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  const history = await getAiHistory(db, token.uid, 24);
+  const context = await aiAssistantContext(token.uid, user);
+  const answer = await offlineAssistantReply({
+    message,
+    history: history.map((item) => ({ role: item.role, content: item.content })),
+    context,
+  });
+  await db.collection("aiChatMessages").add({
+    ownerId: token.uid,
+    role: "assistant",
+    content: answer,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return {
+    answer,
+    clarifyingQuestion: "",
+    facts: [],
+    tables: [],
+    period: null,
+    refusal: false,
+    provider: "offline",
+  };
+}
+
+async function getShopChatHandler(request) {
+  const { token } = await customer(request);
+  const messages = await getAiHistory(db, token.uid);
+  return {
+    messages: messages
+      .filter((message) => !message.deleted && String(message.content || "").trim())
+      .map((message) => ({
+        id: message.id,
+        role: message.role === "assistant" ? "assistant" : "user",
+        content: message.content || "",
+        createdAt: message.createdAt || null,
+      })),
+    retentionDays: 7,
+    provider: "offline",
+  };
+}
+
+async function clearShopChatHandler(request) {
+  return clearAiChatHandler(request);
+}
+
+async function aiBusinessReportPageHandler(request) {
+  const { token } = await customer(request);
+  const query = request.body || {};
+  const offset = Math.max(0, Number.parseInt(query.offset, 10) || 0);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(query.limit, 10) || 10));
+  const salesPage = await getPaginatedSales(analyticsDb, {
+    ownerId: token.uid,
+    fromDate: query.fromDate,
+    toDate: query.toDate,
+    status: query.status,
+    sort: query.sortBy,
+    page: Math.floor(offset / limit) + 1,
+    pageSize: limit,
+  });
+  const rows = (salesPage.rows || []).map((row) => [
+    row.saleDate || row.date || "",
+    row.productName || "",
+    row.customerName || "Walk-in",
+    Number(row.units || 1),
+    Number(row.revenue || row.amount || 0),
+  ]);
+  return {
+    table: {
+      title: "Sales ledger",
+      columns: [
+        { key: "date", label: "Date" },
+        { key: "product", label: "Product" },
+        { key: "customer", label: "Customer" },
+        { key: "units", label: "Units" },
+        { key: "revenue", label: "Revenue (BDT)" },
+      ],
+      rows,
+      pagination: {
+        offset,
+        limit,
+        total: Number(salesPage.total || rows.length),
+        hasMore: Boolean(salesPage.hasMore),
+        shownFrom: rows.length ? offset + 1 : 0,
+        shownTo: offset + rows.length,
+      },
+    },
+  };
+}
+
 const API_HANDLERS = {
+  updateLanguage: updateLanguageHandler,
+  dashboardSummary: dashboardSummaryHandler,
+  "analytics/report": analyticsReportHandler,
+  "analytics/customers": analyticsCustomersHandler,
+  "analytics/warranties": analyticsWarrantiesHandler,
+  "analytics/sales": analyticsSalesHandler,
+  "analytics/salesExport": analyticsSalesExportHandler,
+  "analytics/exportData": analyticsExportDataHandler,
+  productRankings: productRankingsHandler,
+  productPerformance: productPerformanceHandler,
+  updateProductImage: updateProductImageHandler,
+  updateProfileImage: updateProfileImageHandler,
+  businessInsights: businessInsightsHandler,
+  businessReport: businessReportHandler,
+  aiBusinessAssistant: aiBusinessAssistantHandler,
+  getShopChat: getShopChatHandler,
+  clearShopChat: clearShopChatHandler,
+  aiBusinessReportPage: aiBusinessReportPageHandler,
   sendVerificationEmail: sendVerificationEmailHandler,
   confirmEmailVerification: confirmEmailVerificationHandler,
   sendPasswordReset: sendPasswordResetHandler,

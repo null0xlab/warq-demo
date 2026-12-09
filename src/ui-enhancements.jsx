@@ -7,6 +7,7 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   Database,
@@ -31,14 +32,14 @@ import {
   Zap,
 } from "lucide-react";
 import { BD_DISTRICTS, getUpazilasForDistrict } from "./bd-locations";
-
-const ASSET_BASE = import.meta.env.BASE_URL || "/";
+import { useI18n } from "./i18n";
+import { buildHaystack, matchesAllTokens, matchesQuery, tokenize } from "./search-utils";
 
 const PAYMENT_BRANDS = {
   bkash: {
     id: "bkash",
     name: "bKash",
-    logo: `${ASSET_BASE}assets/payments/bkash-logo.svg`,
+    logo: "/assets/payments/bkash-logo.svg",
     logoWidth: 118,
     logoHeight: 42,
     tagline: "Pay securely from your bKash wallet",
@@ -55,7 +56,7 @@ const PAYMENT_BRANDS = {
   nagad: {
     id: "nagad",
     name: "Nagad",
-    logo: `${ASSET_BASE}assets/payments/nagad-logo.png`,
+    logo: "/assets/payments/nagad-logo.png",
     logoWidth: 118,
     logoHeight: 53,
     tagline: "Pay securely from your Nagad account",
@@ -218,30 +219,30 @@ export function LoadingButton({
   );
 }
 
-export function GlobalBusyOverlay({ busy, label = "Processing…" }) {
+export function GlobalBusyOverlay({ busy, label }) {
+  const { t } = useI18n();
   if (!busy) return null;
   return (
     <div className="global-busy-overlay" aria-live="polite" role="status">
       <div className="global-busy-card">
         <LoaderCircle className="spin" size={28} />
-        <strong>{label}</strong>
+        <strong>{label || t("common.processing")}</strong>
       </div>
     </div>
   );
 }
 
 export function LocationPicker({ district, upazila, onDistrictChange, onUpazilaChange }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
 
   const filteredDistricts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return BD_DISTRICTS;
-    return BD_DISTRICTS.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) ||
-        item.division.toLowerCase().includes(q),
+    const tokens = tokenize(query);
+    if (!tokens.length) return BD_DISTRICTS;
+    return BD_DISTRICTS.filter((item) =>
+      matchesAllTokens(buildHaystack([item.name, item.division]), tokens),
     );
   }, [query]);
 
@@ -275,7 +276,7 @@ export function LocationPicker({ district, upazila, onDistrictChange, onUpazilaC
       <div className="location-picker-field" ref={wrapRef}>
         <div className="location-picker-label">
           <MapPin size={14} aria-hidden="true" />
-          <span>District *</span>
+          <span>{t("profile.district")}</span>
         </div>
         <button
           type="button"
@@ -287,24 +288,51 @@ export function LocationPicker({ district, upazila, onDistrictChange, onUpazilaC
           {resolvedDistrict || district ? (
             <>
               <strong>{resolvedDistrict || district}</strong>
-              <small>{selectedMeta?.division || "Bangladesh"} Division</small>
+              <small>{t("profile.divisionSuffix", { division: selectedMeta?.division || "Bangladesh" })}</small>
             </>
           ) : (
-            <span>Search and select your district</span>
+            <span>{t("profile.selectDistrict")}</span>
           )}
         </button>
         {open && (
           <div className="location-picker-panel">
             <div className="location-search">
-              <Search size={16} />
+              <Search size={16} aria-hidden="true" />
               <input
                 autoFocus
+                type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search district or division…"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && query) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setQuery("");
+                  }
+                }}
+                placeholder={t("profile.searchDistrict")}
+                aria-label={t("profile.searchDistrict")}
                 onClick={(e) => e.stopPropagation()}
               />
+              {query ? (
+                <button
+                  type="button"
+                  className="location-search-clear"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setQuery("");
+                  }}
+                  aria-label={t("common.clear")}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
+            <p className="location-search-count" aria-live="polite">
+              {query.trim()
+                ? t("searchFilters.matchesCount", { count: filteredDistricts.length })
+                : t("searchFilters.totalCount", { count: filteredDistricts.length })}
+            </p>
             <div className="location-options">
               {filteredDistricts.map((item) => (
                 <button
@@ -315,13 +343,13 @@ export function LocationPicker({ district, upazila, onDistrictChange, onUpazilaC
                 >
                   <span>
                     <strong>{item.name}</strong>
-                    <small>{item.division} Division</small>
+                    <small>{t("profile.divisionSuffix", { division: item.division })}</small>
                   </span>
                   {(resolvedDistrict || district) === item.name && <Check size={16} />}
                 </button>
               ))}
               {!filteredDistricts.length && (
-                <p className="location-empty">No district matched your search.</p>
+                <p className="location-empty">{t("profile.noDistrictMatch")}</p>
               )}
             </div>
           </div>
@@ -331,7 +359,7 @@ export function LocationPicker({ district, upazila, onDistrictChange, onUpazilaC
       <div className="location-picker-field">
         <div className="location-picker-label" id="location-upazila-label">
           <MapPin size={14} aria-hidden="true" />
-          <span>Upazila *</span>
+          <span>{t("profile.upazila")}</span>
         </div>
         <select
           id="location-upazila-select"
@@ -343,7 +371,7 @@ export function LocationPicker({ district, upazila, onDistrictChange, onUpazilaC
           className="location-select"
         >
           <option value="">
-            {resolvedDistrict ? "Select upazila / thana" : "Choose a district first"}
+            {resolvedDistrict ? t("profile.selectUpazila") : t("profile.chooseDistrictFirst")}
           </option>
           {upazilas.map((name) => (
             <option key={name} value={name}>
@@ -364,6 +392,7 @@ export function HeaderMenu({
   onNotifications,
   unreadCount = 0,
 }) {
+  const { t, formatNumber } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -377,6 +406,7 @@ export function HeaderMenu({
 
   const displayName = admin ? "Administrator" : user?.name || "WarQ user";
   const displaySubtitle = admin ? "Super Admin Console" : user?.shopName || user?.email || "";
+  const photoUrl = !admin ? user?.photoUrl || "" : "";
 
   return (
     <div className="header-menu-wrap" ref={ref}>
@@ -388,7 +418,11 @@ export function HeaderMenu({
         aria-expanded={open}
         aria-haspopup="menu"
       >
-        {displayName.slice(0, 1).toUpperCase()}
+        {photoUrl ? (
+          <img src={photoUrl} alt={`${displayName}'s profile picture`} />
+        ) : (
+          displayName.slice(0, 1).toUpperCase()
+        )}
       </button>
       {!admin && unreadCount > 0 && (
         <span className="avatar-unread-badge" aria-hidden="true" />
@@ -396,8 +430,19 @@ export function HeaderMenu({
       {open && (
         <div className="header-menu" role="menu">
           <div className="header-menu-user">
-            <strong>{displayName}</strong>
-            <small>{displaySubtitle}</small>
+            <div className="header-menu-user-row">
+              <span className="avatar small header-menu-avatar" aria-hidden="true">
+                {photoUrl ? (
+                  <img src={photoUrl} alt="" />
+                ) : (
+                  displayName.slice(0, 1).toUpperCase()
+                )}
+              </span>
+              <div className="header-menu-user-text">
+                <strong>{displayName}</strong>
+                <small>{displaySubtitle}</small>
+              </div>
+            </div>
           </div>
           <button
             type="button"
@@ -408,7 +453,7 @@ export function HeaderMenu({
             }}
           >
             {admin ? <ShieldCheck size={16} /> : <UserRound size={16} />}
-            <span>{admin ? "Admin Profile & Info" : "Profile & Settings"}</span>
+            <span>{admin ? "Admin Profile & Info" : t("nav.profileSettings")}</span>
           </button>
           {!admin && onNotifications && (
             <button
@@ -421,9 +466,9 @@ export function HeaderMenu({
               }}
             >
               <Bell size={16} />
-              <span>Notifications</span>
+              <span>{t("nav.notifications")}</span>
               {unreadCount > 0 && (
-                <span className="header-menu-badge">{unreadCount}</span>
+                <span className="header-menu-badge">{formatNumber(unreadCount)}</span>
               )}
             </button>
           )}
@@ -437,7 +482,7 @@ export function HeaderMenu({
             }}
           >
             <LogOut size={16} />
-            <span>Logout</span>
+            <span>{t("nav.logout")}</span>
           </button>
         </div>
       )}
@@ -625,6 +670,7 @@ export function AdminSentNotificationsList({
   onDelete,
   busy,
 }) {
+  const { t } = useI18n();
   const [filterQuery, setFilterQuery] = useState("");
 
   const formatTime = (value) => {
@@ -640,14 +686,15 @@ export function AdminSentNotificationsList({
   };
 
   const filtered = useMemo(() => {
-    const q = filterQuery.trim().toLowerCase();
-    if (!q) return notifications;
+    if (!filterQuery.trim()) return notifications;
     return notifications.filter((item) =>
-      [item.title, item.message, item.recipientId, item.audience]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q)),
+      matchesQuery(
+        buildHaystack([item.title, item.message, item.recipientId, item.audience]),
+        filterQuery,
+      ),
     );
   }, [notifications, filterQuery]);
+  const isFiltering = Boolean(filterQuery.trim());
 
   const userMap = useMemo(() => {
     const map = new Map();
@@ -664,29 +711,45 @@ return (
           <span className="eyebrow">
             <Clock size={13} /> SENT BROADCASTS &amp; NOTIFICATIONS
           </span>
-          <h2>Notification History ({notifications.length})</h2>
+          <h2>
+            Notification History ({isFiltering ? `${filtered.length} / ${notifications.length}` : notifications.length})
+          </h2>
           <p>Review all previously sent admin notices and real-time user communications.</p>
         </div>
         {notifications.length > 0 && (
-          <div className="announcement-search-wrap notification-panel-search">
-            <Search size={14} className="search-icon-muted" />
-            <input
-              value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
-              placeholder="Search sent notices..."
-              aria-label="Search sent notices"
-            />
-            {filterQuery && (
-              <button
-                type="button"
-                className="announcement-search-clear"
-                onClick={() => setFilterQuery("")}
-                title="Clear"
-                aria-label="Clear search"
-              >
-                <X size={12} />
-              </button>
-            )}
+          <div className="notification-panel-search-wrap">
+            <div className="announcement-search-wrap notification-panel-search">
+              <Search size={14} className="search-icon-muted" />
+              <input
+                type="search"
+                value={filterQuery}
+                onChange={(e) => setFilterQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && filterQuery) {
+                    e.preventDefault();
+                    setFilterQuery("");
+                  }
+                }}
+                placeholder="Search sent notices..."
+                aria-label="Search sent notices"
+              />
+              {filterQuery && (
+                <button
+                  type="button"
+                  className="announcement-search-clear"
+                  onClick={() => setFilterQuery("")}
+                  title="Clear"
+                  aria-label="Clear search"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+            {isFiltering ? (
+              <p className="notification-search-summary" aria-live="polite">
+                {t("searchFilters.matchesCount", { count: filtered.length })}
+              </p>
+            ) : null}
           </div>
         )}
       </div>
@@ -746,6 +809,12 @@ return (
               </div>
             );
           })}
+        </div>
+      ) : isFiltering ? (
+        <div className="empty notification-empty">
+          <Search size={32} color="#94a3b8" />
+          <strong>{t("searchFilters.noOptions")}</strong>
+          <p>Try a different word, or clear the search to see all notifications.</p>
         </div>
       ) : (
         <div className="empty notification-empty">
@@ -845,5 +914,165 @@ export function AdminProfileView({ data, onLogout }) {
         </button>
       </div>
     </article>
+  );
+}
+
+/**
+ * Shared custom dropdown / select used by the dashboard toolbars and the
+ * full report. Reuses the `.data-toolbar-*` styling so every sort / filter
+ * list shares one interaction pattern (hover, selected, keyboard + outside
+ * click dismissal) instead of native <select> option styling.
+ */
+export function DataToolbarSelect({ value, onChange, options = [], label = "Sort", className = "", searchable = false, searchPlaceholder = "Search…", emptyText = "No matches" }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef(null);
+
+  const normalizedOptions = useMemo(() => {
+    return options.map((opt) => {
+      if (Array.isArray(opt)) {
+        return { id: opt[0], text: opt[1] };
+      }
+      if (opt && typeof opt === "object") {
+        return { id: opt.id ?? opt.value, text: opt.text ?? opt.label ?? opt.name };
+      }
+      return { id: opt, text: String(opt) };
+    });
+  }, [options]);
+
+  const selectedOption =
+    normalizedOptions.find((opt) => String(opt.id) === String(value)) || normalizedOptions[0];
+  const selectedText = selectedOption ? selectedOption.text : String(value || "");
+
+  const filteredOptions = useMemo(() => {
+    if (!searchable) return normalizedOptions;
+    const q = query.trim().toLowerCase();
+    if (!q) return normalizedOptions;
+    return normalizedOptions.filter((opt) => String(opt.text).toLowerCase().includes(q));
+  }, [normalizedOptions, query, searchable]);
+
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutsideClick = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  const handleSelect = (optionId) => {
+    onChange?.(optionId);
+    setOpen(false);
+  };
+
+  return (
+    <div
+      className={`data-toolbar-select-wrap ${open ? "is-open" : ""} ${className}`.trim()}
+      ref={containerRef}
+    >
+      <button
+        type="button"
+        className={`data-toolbar-select-btn ${open ? "is-open" : ""}`}
+        onClick={() => setOpen((prev) => !prev)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`${label}: ${selectedText}`}
+      >
+        <span className="data-toolbar-select-left">
+          {label ? <span className="data-toolbar-select-label">{label}</span> : null}
+          <span className="data-toolbar-select-value" title={selectedText}>
+            {selectedText}
+          </span>
+        </span>
+        <ChevronDown
+          size={15}
+          className={`data-toolbar-select-chevron ${open ? "is-open" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div className="data-toolbar-dropdown" role="listbox" tabIndex={-1}>
+          {searchable ? (
+            <label className="data-toolbar-dropdown-search" onClick={(event) => event.stopPropagation()}>
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && query) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setQuery("");
+                  }
+                }}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                autoFocus
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="data-toolbar-dropdown-clear"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setQuery("");
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+          ) : null}
+          {searchable && query.trim() ? (
+            <p className="data-toolbar-dropdown-count" aria-live="polite">
+              {filteredOptions.length} {t("searchFilters.matching")}
+            </p>
+          ) : null}
+          <div className="data-toolbar-dropdown-list">
+            {filteredOptions.map((opt) => {
+              const isSelected = String(opt.id) === String(value);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`data-toolbar-dropdown-item ${isSelected ? "is-selected" : ""}`}
+                  onClick={() => handleSelect(opt.id)}
+                >
+                  <span className="data-toolbar-dropdown-text">{opt.text}</span>
+                  {isSelected ? (
+                    <Check size={14} className="data-toolbar-dropdown-check" aria-hidden="true" />
+                  ) : null}
+                </button>
+              );
+            })}
+            {filteredOptions.length === 0 ? (
+              <p className="data-toolbar-dropdown-empty">{emptyText}</p>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

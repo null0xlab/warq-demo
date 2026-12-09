@@ -1,0 +1,1437 @@
+/* ==========================================================================
+   WarQ Selective Redesign, Skeleton Loaders, Analytics & Bengali Polish
+   Preserves the WarQ visual identity (#f4f7fb canvas, white bordered cards,
+   #159f70/#0d9488 emerald-teal accents, clean tabular figures).
+   ========================================================================== */
+
+/* Bengali script safety: negative letter-spacing clips matras and conjuncts */
+html[lang="bn"] {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'DM Sans', Kalpurush, system-ui, sans-serif;
+}
+
+html[lang="bn"] .greeting h1,
+html[lang="bn"] .page-title h1,
+html[lang="bn"] .landing h1,
+html[lang="bn"] .panel-heading h2,
+html[lang="bn"] .brand,
+html[lang="bn"] .eyebrow,
+html[lang="bn"] .analytics-stat strong,
+html[lang="bn"] .stat-card h3,
+html[lang="bn"] .header-nav-link,
+html[lang="bn"] button {
+  letter-spacing: 0 !important;
+}
+
+html[lang="bn"] body {
+  line-height: 1.55;
+}
+
+html[lang="bn"] .header-nav-link {
+  padding-left: 10px;
+  padding-right: 10px;
+  font-size: 13px;
+}
+
+/* Fix mid-word breaks in Product Catalog grid */
+.dashboard-page .product-list .catalog-grid {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+}
+
+.product-card-name {
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+}
+
+/* Shimmering Skeleton Loaders for instant perceived boot */
+@keyframes warqSkeletonPulse {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.warq-skel {
+  background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: warqSkeletonPulse 1.35s ease-in-out infinite;
+  border-radius: 10px;
+}
+
+.dashboard-skeleton {
+  display: grid;
+  gap: 18px;
+}
+
+.dashboard-skeleton-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.dashboard-skeleton-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.dashboard-skeleton-card {
+  background: #fff;
+  border: 1px solid #e8edf4;
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 10px;
+}
+
+.dashboard-skeleton-charts {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .dashboard-skeleton-charts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Compact active subscription strip (keeps business metrics above the fold) */
+.access-strip-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  margin-bottom: 18px;
+  background: #f0fdf8;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+}
+
+.access-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.access-strip-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #159f70;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.access-strip-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.access-strip-copy small {
+  color: #475569;
+  font-size: 12.5px;
+}
+
+.access-strip-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Dashboard Quick View KPI Grid */
+.quickview-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 18px 0 12px;
+}
+
+.quickview-header h2 {
+  font-size: 16px;
+  margin: 2px 0 0;
+  color: #0f172a;
+}
+
+.quickview-header small {
+  color: #64748b;
+  font-size: 12.5px;
+}
+
+.kpi-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 1020px) {
+  .kpi-grid-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .kpi-grid-6 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kpi-card {
+  background: #fff;
+  border: 1px solid #e8edf4;
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.kpi-card.is-clickable {
+  cursor: pointer;
+}
+
+.kpi-card.is-clickable:hover {
+  border-color: #99e2c4;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+.kpi-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+html[lang="bn"] .kpi-card-label {
+  text-transform: none;
+  font-size: 12.5px;
+}
+
+.kpi-card-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.kpi-card.tone-green .kpi-card-icon { background: #dcfce7; color: #15803d; }
+.kpi-card.tone-blue .kpi-card-icon { background: #e0f2fe; color: #0369a1; }
+.kpi-card.tone-purple .kpi-card-icon { background: #f3e8ff; color: #7e22ce; }
+.kpi-card.tone-teal .kpi-card-icon { background: #ccfbf1; color: #0f766e; }
+.kpi-card.tone-orange .kpi-card-icon { background: #ffedd5; color: #c2410c; }
+.kpi-card.tone-slate .kpi-card-icon { background: #f1f5f9; color: #334155; }
+
+.kpi-card-value {
+  font-size: clamp(20px, 2.2vw, 25px);
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.kpi-card-note {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.delta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.delta-badge.up { background: #dcfce7; color: #15803d; }
+.delta-badge.down { background: #fee2e2; color: #b91c1c; }
+.delta-badge.flat { background: #f1f5f9; color: #475569; }
+.delta-badge.none { background: #f8fafc; color: #64748b; border: 1px solid #e2e8f0; font-weight: 600; }
+
+/* Info Tooltip Button */
+.warq-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.warq-tip-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #64748b;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  font-size: 11px;
+}
+
+.warq-tip-btn:hover,
+.warq-tip-btn:focus-visible {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.warq-tip-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(250px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.25);
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .warq-tip-popover {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 92px;
+    top: auto;
+    width: auto;
+    transform: none;
+    z-index: 220;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.35);
+  }
+}
+
+/* Dashboard Dual Insights Grid */
+.dashboard-insights-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 960px) {
+  .dashboard-insights-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dashboard-trend-panel,
+.dashboard-ops-panel {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ops-list {
+  display: grid;
+  gap: 10px;
+}
+
+.ops-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid #e8edf4;
+  background: #f8fafc;
+  text-align: left;
+  width: 100%;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.ops-item:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
+.ops-item.is-alert {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.ops-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ops-item-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #0f766e;
+  border: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.ops-item.is-alert .ops-item-icon {
+  color: #c2410c;
+  border-color: #fdba74;
+}
+
+.ops-item-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ops-item-text strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.ops-item-text small {
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* Recent Activity 2-Column Layout */
+.dashboard-activity-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 16px;
+  margin-top: 18px;
+  margin-bottom: 18px;
+  align-items: start;
+}
+
+.dashboard-activity-grid .recent-sales {
+  margin-top: 0;
+}
+
+@media (max-width: 1000px) {
+  .dashboard-activity-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.recent-customers-panel {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.recent-customer-list {
+  display: grid;
+  gap: 10px;
+}
+
+.recent-customer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #eef2f7;
+  background: #fafcff;
+}
+
+.recent-customer-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.recent-customer-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recent-customer-meta strong {
+  font-size: 13.5px;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-customer-meta small {
+  font-size: 11.5px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-customer-right {
+  text-align: right;
+  flex-shrink: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.recent-customer-right strong {
+  font-size: 13px;
+  color: #047857;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-customer-right small {
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* Report Category Tabs & Shopkeeper Insights */
+.report-category-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0 18px;
+}
+
+.report-tab-btn {
+  padding: 9px 15px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.15s;
+}
+
+.report-tab-btn:hover {
+  border-color: #99e2c4;
+  color: #0f172a;
+}
+
+.report-tab-btn.active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(15, 118, 110, 0.18);
+}
+
+.report-insights-banner {
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  background: linear-gradient(135deg, #f0fdf8 0%, #f8fafc 100%);
+  border: 1px solid #bbf7d0;
+}
+
+.report-insights-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #065f46;
+  margin: 0 0 10px;
+}
+
+.report-insights-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  color: #1e293b;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.report-date-clarification {
+  font-size: 12px;
+  color: #64748b;
+  margin: -6px 0 14px;
+}
+
+.report-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .report-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.report-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.report-segment-pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.report-segment-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.report-segment-pill.active {
+  background: #0d9488;
+  border-color: #0d9488;
+  color: #fff;
+}
+
+/* Period Toolbar extended presets wrapping cleanly */
+.period-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+/* Profile Language Selector & Upload Progress */
+.language-switcher-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 520px) {
+  .language-switcher-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.language-option-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  color: #0f172a;
+  text-align: left;
+  transition: all 0.16s;
+}
+
+.language-option-btn:hover {
+  border-color: #99e2c4;
+  background: #f0fdf8;
+}
+
+.language-option-btn.active {
+  background: #ecfdf5;
+  border-color: #159f70;
+  box-shadow: 0 0 0 3px rgba(21, 159, 112, 0.12);
+}
+
+.language-option-btn strong {
+  display: block;
+  font-size: 14.5px;
+}
+
+.language-option-btn small {
+  display: block;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.upload-progress-wrap {
+  margin-top: 8px;
+  display: grid;
+  gap: 5px;
+}
+
+.upload-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.upload-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #159f70, #0d9488);
+  transition: width 0.18s ease-out;
+}
+
+.upload-progress-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f766e;
+}
+
+.photo-error-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+@media (min-width: 769px) {
+  .toast {
+    top: auto;
+    bottom: 24px;
+    left: auto;
+    right: 24px;
+    transform: none;
+    animation: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .toast {
+    top: auto;
+    bottom: 84px;
+  }
+}
+
+.product-brand-sub {
+  display: block;
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.qr-code-chip {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 11.5px;
+  color: #0f766e;
+  background: #f0fdf8;
+  border: 1px solid #ccfbf1;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+}
+
+.warranty-count-tag {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* Warranty Analytics top chart + expiring list grid (2 cards across full width) */
+.dashboard-chart-grid,
+.warranty-analytics-grid {
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.38fr);
+  align-items: stretch;
+}
+
+.warranty-analytics-grid > .analytics-panel {
+  margin-bottom: 0;
+}
+
+.warranty-chart.analytics-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.warranty-chart.analytics-panel .analytics-chart-container {
+  margin-top: auto;
+}
+
+.warranty-chart.analytics-panel .legend {
+  margin-top: 8px;
+  margin-bottom: auto;
+}
+
+.warranty-total-list.is-expiring-list li {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.warranty-total-list.is-expiring-list li span {
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.warranty-total-list.is-expiring-list .expiring-qr-code {
+  display: inline-block;
+  max-width: 100%;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.warranty-total-list.is-expiring-list li b {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .dashboard-chart-grid,
+  .warranty-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Paginated Warranty Coverage table: show the full server page cleanly without inner scroll clipping */
+.analytics-panel .warranty-coverage-table-wrap {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.analytics-panel .warranty-coverage-table thead th {
+  position: static;
+}
+
+.warranty-coverage-table .pill {
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Multi-Viewport Responsive Polish (Mobile, Tablet, Laptop, Desktop)
+   ========================================================================== */
+
+/* Balanced Report KPI & Spotlight grids across all breakpoints */
+.analytics-panels .analytics-stat-grid {
+  align-items: stretch;
+}
+
+.analytics-panels .analytics-stat-grid .analytics-stat {
+  min-width: 0;
+  height: 100%;
+}
+
+.analytics-panels .analytics-stat-grid.spotlight-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.analytics-panels .analytics-stat-grid.is-six {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.analytics-panels .analytics-stat-grid.is-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1020px) {
+  .analytics-panels .analytics-stat-grid.is-six,
+  .analytics-panels .analytics-stat-grid.is-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .analytics-panels .analytics-stat-grid.spotlight-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 460px) {
+  .analytics-panels .analytics-stat-grid.is-six,
+  .analytics-panels .analytics-stat-grid.is-four {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .analytics-panels .analytics-stat-grid.is-four.is-compact-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+/* Desktop/Tablet data tables: prevent single-letter vertical wrapping in labels */
+@media (min-width: 641px) {
+  .analytics-panel .analytics-table th {
+    white-space: nowrap;
+  }
+  .analytics-panel .analytics-table td {
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+  .analytics-panel .analytics-table th:first-child,
+  .analytics-panel .analytics-table td:first-child {
+    min-width: 150px;
+  }
+  .customer-purchase-table th:nth-child(2),
+  .customer-purchase-table td:nth-child(2) {
+    min-width: 170px;
+  }
+  .warranty-coverage-table th:first-child,
+  .warranty-coverage-table td:first-child {
+    min-width: 190px;
+  }
+  .warranty-coverage-table th:nth-child(2),
+  .warranty-coverage-table td:nth-child(2) {
+    width: 215px;
+    min-width: 185px;
+  }
+  .warranty-coverage-table th:nth-child(3),
+  .warranty-coverage-table td:nth-child(3),
+  .warranty-coverage-table th:nth-child(4),
+  .warranty-coverage-table td:nth-child(4) {
+    min-width: 145px;
+    white-space: nowrap;
+  }
+  .warranty-coverage-table th:last-child,
+  .warranty-coverage-table td:last-child {
+    width: 118px;
+    min-width: 108px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 920px) {
+  .analytics-panel .analytics-table {
+    min-width: 0 !important;
+    font-size: 12px;
+  }
+  .analytics-panel .analytics-table th,
+  .analytics-panel .analytics-table td {
+    padding: 8px 7px;
+  }
+  .analytics-panel .analytics-table th {
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: normal;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+  }
+  .analytics-panel .analytics-table th.num {
+    white-space: nowrap;
+  }
+  .analytics-panel .analytics-table th:first-child,
+  .analytics-panel .analytics-table td:first-child {
+    min-width: 118px;
+  }
+  .customer-purchase-table th:nth-child(2),
+  .customer-purchase-table td:nth-child(2) {
+    min-width: 120px;
+  }
+  .warranty-coverage-table th:first-child,
+  .warranty-coverage-table td:first-child {
+    min-width: 140px;
+  }
+  .warranty-coverage-table th:nth-child(2),
+  .warranty-coverage-table td:nth-child(2) {
+    width: auto;
+    min-width: 162px;
+  }
+  .warranty-coverage-table th:nth-child(3),
+  .warranty-coverage-table td:nth-child(3),
+  .warranty-coverage-table th:nth-child(4),
+  .warranty-coverage-table td:nth-child(4) {
+    min-width: 104px;
+    white-space: normal;
+  }
+  .warranty-coverage-table th:last-child,
+  .warranty-coverage-table td:last-child {
+    width: auto;
+    min-width: 92px;
+  }
+  .analytics-panel .qr-code-chip {
+    font-size: 10.5px;
+    padding: 2px 5px;
+  }
+}
+
+/* Mobile bottom-nav clearance ownership.
+   The fixed bottom-nav (68px) plus the protruding scan button are reserved
+   exactly ONCE, by .app-shell's padding-bottom in ui-polish.css. .app-content
+   used to add its own 108px bottom padding on top of that, stacking to ~192px
+   and leaving a large empty band under the last card on every page. On mobile the
+   content must not reserve the bottom again, and a page's final block must drop
+   its trailing margin so the page ends right after its own content. The 28px
+   content padding stays untouched on desktop (this media query is mobile-only). */
+@media (max-width: 860px) {
+  .app-content {
+    padding-bottom: 0;
+  }
+  .page > :last-child,
+  .analytics-panels > :last-child,
+  .analytics-panel:last-child,
+  .dashboard-activity-grid > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+/* Compact phones: tighter side gutters only (bottom stays 0 — the shell owns the
+   bottom-nav clearance). */
+@media (max-width: 560px) {
+  .app-content {
+    padding: 14px 10px 0;
+  }
+  .dashboard-trend-panel,
+  .dashboard-ops-panel,
+  .recent-customers-panel,
+  .recent-sales,
+  .product-list,
+  .customer-purchase-panel,
+  .analytics-panel {
+    padding: 14px;
+  }
+  .greeting {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .kpi-card {
+    padding: 14px;
+  }
+  /* Clean 2-col report category tabs on phones instead of ragged 5-row wrap */
+  .report-category-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin: 12px 0 14px;
+  }
+  .report-tab-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    padding: 9px 8px;
+    font-size: 12px;
+    min-height: 40px;
+  }
+  .report-letterhead {
+    padding: 14px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  /* Expiring warranty list items: stack date cleanly under product/QR */
+  .warranty-total-list.is-expiring-list li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .warranty-total-list.is-expiring-list li b {
+    margin-left: 0;
+    white-space: normal;
+    font-size: 12px;
+    color: #b45309;
+  }
+  .report-toolbar-row {
+    gap: 8px;
+  }
+  .report-toolbar-row .performance-search {
+    flex: 1 1 100% !important;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .report-toolbar-row .performance-search input {
+    font-size: 12px;
+  }
+  .report-segment-pills {
+    width: 100%;
+    gap: 6px;
+  }
+  .report-segment-pill {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .warranty-coverage-panel .analytics-table-pager {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #f1f5f9;
+  }
+  /* Fix subtle 6px feed scrollbox inside Recent Sales cards */
+  .dashboard-page .recent-sales .activity-feed-list {
+    overflow-x: hidden;
+    padding-right: 0;
+  }
+  .sale-card-enhanced {
+    padding: 12px;
+  }
+  .sale-title-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .sale-qr-id-copy-btn {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Clean PerformanceChart mobile filter bar */
+  .performance-toolbar {
+    gap: 8px;
+  }
+  .performance-filter-group {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .performance-filter-pills {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .performance-filter-pills button {
+    padding: 6px 4px;
+    font-size: 11.5px;
+    text-align: center;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 440px) {
+  .product-card {
+    padding: 12px;
+  }
+  .product-card-top {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .product-card-id {
+    flex: 1 1 calc(100% - 54px);
+    min-width: 0;
+  }
+  .product-card-price {
+    width: 100%;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    text-align: left;
+    padding-top: 6px;
+    margin-top: 2px;
+    border-top: 1px dashed #e8edf4;
+  }
+}
+
+/* Mobile Responsive Table-to-Card Transformation (<= 640px)
+   Preserves semantic table DOM while preventing vertical character stacking
+   and eliminating horizontal scrolling inside report panels. */
+@media (max-width: 640px) {
+  .report-page .analytics-table-wrap,
+  .dashboard-page .analytics-table-wrap,
+  .performance-table-wrap {
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    max-height: none !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+
+  .report-page .analytics-table,
+  .dashboard-page .analytics-table,
+  .performance-table {
+    min-width: 0 !important;
+    width: 100% !important;
+    display: block;
+  }
+
+  .report-page .analytics-table thead,
+  .dashboard-page .analytics-table thead,
+  .performance-table thead {
+    display: none;
+  }
+
+  .report-page .analytics-table tbody,
+  .dashboard-page .analytics-table tbody,
+  .performance-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .report-page .analytics-table tbody tr,
+  .dashboard-page .analytics-table tbody tr,
+  .performance-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+
+  .report-page .analytics-table tbody tr.is-best,
+  .report-page .analytics-table tbody tr.customer-rank-1 {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+  }
+
+  .report-page .analytics-table tbody td,
+  .dashboard-page .analytics-table tbody td,
+  .performance-table tbody td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    min-width: 0;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* Primary header cell spans full width of the mobile row card */
+  .report-page .analytics-table tbody td:first-child,
+  .dashboard-page .analytics-table tbody td:first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 8px !important;
+    margin-bottom: 2px;
+    border-bottom: 1px solid #f1f5f9 !important;
+    font-weight: 700;
+  }
+
+  .performance-table tbody td.is-rank {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #0f766e;
+  }
+
+  .performance-table tbody td.is-product {
+    grid-column: 1 / -1;
+    padding-bottom: 8px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+
+  /* In Customer Analytics, give "Recent / Top Product" full row width too */
+  .customer-purchase-table tbody td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  /* Prevent QR code chip from colliding with adjacent column on narrow phones */
+  .qr-code-chip {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+
+  /* In Warranty Coverage Summary, give QR Code full row width and Status a crisp footer row */
+  .warranty-coverage-table tbody td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .warranty-coverage-table tbody td:nth-child(5) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px !important;
+    margin-top: 2px;
+    border-top: 1px dashed #e2e8f0 !important;
+  }
+
+  .report-page .analytics-table tbody td[data-label]::before,
+  .dashboard-page .analytics-table tbody td[data-label]::before,
+  .performance-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+  }
+
+  html[lang="bn"] .report-page .analytics-table tbody td[data-label]::before,
+  html[lang="bn"] .dashboard-page .analytics-table tbody td[data-label]::before,
+  html[lang="bn"] .performance-table tbody td[data-label]::before {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 10.5px;
+  }
+
+  .report-page .analytics-table tbody td:first-child::before {
+    display: none;
+  }
+
+  .performance-mini {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Full View Report — consistent spacing rhythm, search focus & dropdown
+   polish for Customer Analytics, Warranty Analytics / Coverage Summary and
+   Products & Stickers (plus the shared product-performance chart).
+   ========================================================================== */
+
+/* 1. Heading ➜ content rhythm -------------------------------------------
+   Every analytics panel gives its heading a clear, uniform gap before the
+   toolbar, search field, chart or table that follows it. */
+.analytics-panel > .panel-heading {
+  margin-bottom: 16px;
+}
+
+/* Toolbars sit directly under a heading, so the gap comes from the heading
+   (never doubled). Keep one consistent gap below the toolbar too. */
+.report-toolbar-row,
+.performance-toolbar {
+  margin-top: 0;
+  margin-bottom: 14px;
+}
+
+/* 2. Search fields — clean, modern focus ring ----------------------------
+   The ring is drawn on the whole field so the icon, input and clear button
+   highlight together. The inner input never renders its own stray glow. */
+.performance-search {
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+.performance-search:hover {
+  border-color: #cbd5e1;
+}
+.performance-search:focus-within {
+  border-color: #10b981;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+}
+.performance-search:focus-within > svg,
+.performance-search:focus-within .performance-search-clear {
+  color: #0f766e;
+}
+.performance-search input,
+.performance-search input:hover,
+.performance-search input:focus,
+.performance-search input:focus-visible {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.performance-search-clear {
+  border-radius: 6px;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+.performance-search-clear:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+/* 3. Dropdown / selection menus -----------------------------------------
+   The report reuses the shared `.data-toolbar-*` list. Match the 40px search
+   field height so the toolbar row stays visually even. */
+.report-toolbar-row .data-toolbar-select-btn,
+.performance-toolbar .data-toolbar-select-btn {
+  height: 40px;
+  min-height: 40px;
+  border-radius: 10px;
+}
+.report-toolbar-row .data-toolbar-dropdown,
+.performance-toolbar .data-toolbar-dropdown {
+  z-index: 150;
+}
+
+/* 4. Click-to-copy QR chips --------------------------------------------- */
+.qr-copy-btn {
+  gap: 6px;
+  align-items: center;
+  max-width: 100%;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: left;
+}
+.qr-copy-btn .qr-copy-code {
+  overflow-wrap: anywhere;
+}
+.qr-copy-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #047857;
+  white-space: nowrap;
+}
+.qr-copy-btn.is-copied {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+.expiring-qr-copy {
+  font-size: 11px;
+  padding: 1px 6px;
+  margin-top: 2px;
+}
+
+/* 5. Mobile & tablet ---------------------------------------------------- */
+@media (max-width: 640px) {
+  .report-toolbar-row .data-toolbar-select-wrap,
+  .performance-toolbar .data-toolbar-select-wrap {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .report-toolbar-row .data-toolbar-dropdown,
+  .performance-toolbar .data-toolbar-dropdown {
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .analytics-panel > .panel-heading {
+    margin-bottom: 12px;
+  }
+  .report-toolbar-row,
+  .performance-toolbar {
+    margin-bottom: 12px;
+  }
+}
+

@@ -1,3 +1,13 @@
+import { qrGroupId, qrProductKey } from "./product-metrics.js";
+import {
+  addDaysToKey,
+  dateKeyFromParts,
+  dhakaTodayKey,
+  lastDayOfMonth,
+} from "../shared/periods.js";
+
+export { qrGroupId, qrProductKey };
+
 function parseDate(value) {
   if (!value) return null;
   if (typeof value?.toDate === 'function') return value.toDate();
@@ -38,6 +48,66 @@ export function dateInputValue(value) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+/**
+ * Resolve a client range into the Asia/Dhaka calendar-bounds the server expects.
+ *
+ * In-progress periods are clamped to "today" in the shop timezone so a partial
+ * month or year is never measured as if it were complete (and never compared
+ * against a complete prior period). The returned periodType lets the server pick
+ * the matching like-for-like comparison window for months and years.
+ */
+export function rangeDateBounds(range) {
+  if (!range || range.type === "all" || (!range.start && !range.end)) {
+    return { fromDate: undefined, toDate: undefined, periodType: "all" };
+  }
+  const type = range.type || "custom";
+  const today = dhakaTodayKey();
+  const currentYear = Number(today.slice(0, 4));
+  const currentMonthIndex = Number(today.slice(5, 7)) - 1;
+
+  if (type === "today") {
+    return { fromDate: today, toDate: today, periodType: "today" };
+  }
+  if (type === "yesterday") {
+    const key = addDaysToKey(today, -1);
+    return { fromDate: key, toDate: key, periodType: "yesterday" };
+  }
+  if (type === "last7") {
+    return { fromDate: addDaysToKey(today, -6), toDate: today, periodType: "last7" };
+  }
+  if (type === "last30") {
+    return { fromDate: addDaysToKey(today, -29), toDate: today, periodType: "last30" };
+  }
+  if (type === "month" || type === "lastMonth") {
+    const year = Number(range.year);
+    const month = Number(range.month);
+    if (!Number.isFinite(year) || !Number.isFinite(month)) {
+      return { fromDate: dateInputValue(range.start) || undefined, toDate: dateInputValue(range.end) || undefined, periodType: type };
+    }
+    const fromDate = dateKeyFromParts({ year, month: month + 1, day: 1 });
+    const last = lastDayOfMonth(year, month + 1);
+    const isCurrentMonth = year === currentYear && month === currentMonthIndex;
+    const toDate = type === "month" && isCurrentMonth
+      ? today
+      : dateKeyFromParts({ year, month: month + 1, day: last });
+    return { fromDate, toDate, periodType: type };
+  }
+  if (type === "year") {
+    const year = Number(range.year);
+    if (!Number.isFinite(year)) {
+      return { fromDate: dateInputValue(range.start) || undefined, toDate: dateInputValue(range.end) || undefined, periodType: type };
+    }
+    const fromDate = `${String(year).padStart(4, "0")}-01-01`;
+    const toDate = year === currentYear ? today : `${String(year).padStart(4, "0")}-12-31`;
+    return { fromDate, toDate, periodType: type };
+  }
+  return {
+    fromDate: dateInputValue(range.start) || undefined,
+    toDate: dateInputValue(range.end) || undefined,
+    periodType: "custom",
+  };
+}
+
 export function monthRange(year, monthIndex) {
   const start = new Date(year, monthIndex, 1, 0, 0, 0, 0);
   const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
@@ -48,6 +118,32 @@ export function yearRange(year) {
   const start = new Date(year, 0, 1, 0, 0, 0, 0);
   const end = new Date(year, 11, 31, 23, 59, 59, 999);
   return { type: "year", year, start: start.toISOString(), end: end.toISOString() };
+}
+
+export function todayRange(now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  return { type: "today", start: start.toISOString(), end: end.toISOString() };
+}
+
+export function yesterdayRange(now = new Date()) {
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const start = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 0, 0, 0, 0);
+  const end = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 23, 59, 59, 999);
+  return { type: "yesterday", start: start.toISOString(), end: end.toISOString() };
+}
+
+export function lastDaysRange(days = 7, now = new Date()) {
+  const count = Math.max(1, Number(days) || 7);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (count - 1), 0, 0, 0, 0);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  return { type: count === 7 ? "last7" : count === 30 ? "last30" : "custom", start: start.toISOString(), end: end.toISOString() };
+}
+
+export function lastMonthRange(now = new Date()) {
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const base = monthRange(prev.getFullYear(), prev.getMonth());
+  return { ...base, type: "lastMonth" };
 }
 
 export function allTimeRange() {
@@ -67,6 +163,9 @@ export function customRange(startDate, endDate) {
 }
 
 export function defaultRange() {
+  // Owners open the dashboard to act on the current period first. Default to
+  // the current month so "this month's business" is what they see immediately;
+  // year, all-time and custom presets remain one click away.
   const now = new Date();
   return monthRange(now.getFullYear(), now.getMonth());
 }
@@ -81,7 +180,11 @@ export function shiftMonth(range, delta) {
 
 export function rangeLabel(range) {
   if (!range || range.type === "all" || (!range.start && !range.end)) return "Complete history (All Time)";
-  if (range.type === "month") {
+  if (range.type === "today") return "Today";
+  if (range.type === "yesterday") return "Yesterday";
+  if (range.type === "last7") return "Last 7 Days";
+  if (range.type === "last30") return "Last 30 Days";
+  if (range.type === "month" || range.type === "lastMonth") {
     return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(new Date(range.year, range.month, 1));
   }
   if (range.type === "year") return `Year ${range.year}`;
@@ -150,31 +253,22 @@ export function productKey(item) {
 }
 
 /**
- * Folder-scoped product identity.
- *
- * QR codes added to an existing folder are generated under a NEW request id,
- * so keying products by requestId split one real-world product into several
- * catalog entries. Keying by the folder (groupId, with the legacy computed
- * fallback) keeps every QR of the same product merged into a single product.
- * Must stay in sync with the server's productKeyOf() in getDashboard.
+ * Folder-scoped product identity lives in the shared product-metrics module so
+ * the dashboard catalog, the product detail page, the server aggregation and the
+ * reports all resolve a QR to the exact same product key.
  */
-export function qrGroupId(qr) {
-  return String(
-    qr?.groupId ||
-      `${qr?.requestId}_${String(qr?.productId || qr?.productName || "").replace(/[^A-Za-z0-9_-]/g, "_")}`,
-  );
-}
-
-export function qrProductKey(qr) {
-  return `${qrGroupId(qr)}:${qr?.productId || qr?.productName || ""}`;
-}
-
 export function productLabel(item) {
   return item?.productName || item?.productModel || "Unnamed product";
 }
 
 export function revenueOf(sale) {
   return Number(sale?.actualPrice ?? sale?.defaultPrice ?? 0);
+}
+
+/** Quantity sold on a sale row; older rows without the column count as one unit. */
+export function quantityOf(sale) {
+  const quantity = Number(sale?.quantity);
+  return Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 1;
 }
 
 export function costOf(sale) {
@@ -194,6 +288,7 @@ function emptyProduct(item) {
     productName: productLabel(item),
     productModel: item?.productModel || "",
     brandName: item?.brandName || "",
+    category: item?.category || "general_retail",
     shopName: item?.shopName || "",
     defaultPrice: item?.defaultPrice ?? null,
     costPrice: item?.costPrice ?? null,
@@ -244,15 +339,25 @@ function finalizeProducts(map, cohortByProduct = null) {
   return rows;
 }
 
-function topBy(rows, field) {
-  if (!rows.length) return [];
-  let max = 0;
-  for (const row of rows) {
-    const value = Number(row[field] || 0);
-    if (value > max) max = value;
-  }
-  if (max <= 0) return [];
-  return rows.filter((row) => Number(row[field] || 0) === max);
+/**
+ * Rank rows by a metric and return at most `limit` of them.
+ *
+ * A dashboard card must never receive an unbounded list. This returns a short,
+ * ordered ranking (highest first) rather than every row that happens to tie for
+ * the top value, so summaries stay compact no matter how many products exist.
+ * Ties break on revenue, then profit, then name for a deterministic order.
+ */
+function topSorted(rows, field, limit = 10) {
+  const ranked = rows
+    .filter((row) => Number(row[field] || 0) > 0)
+    .sort(
+      (a, b) =>
+        Number(b[field] || 0) - Number(a[field] || 0) ||
+        Number(b.revenue || 0) - Number(a.revenue || 0) ||
+        Number(b.profit || 0) - Number(a.profit || 0) ||
+        String(a.productName || "").localeCompare(String(b.productName || "")),
+    );
+  return Number.isFinite(limit) ? ranked.slice(0, Math.max(0, limit)) : ranked;
 }
 
 /**
@@ -284,7 +389,9 @@ export function buildCustomerPurchaseRows(netSales = []) {
     const productName = productLabel(sale);
     const productModel = sale?.productModel || "";
     const revenue = revenueOf(sale);
-    const profit = profitOf(sale);
+    const units = quantityOf(sale);
+    const cost = costOf(sale) * units;
+    const profit = round(revenue - cost);
     const name = String(sale?.customerName || "").trim();
     const phone = String(sale?.customerPhone || "").trim();
     const address = String(sale?.customerAddress || "").trim();
@@ -305,7 +412,7 @@ export function buildCustomerPurchaseRows(netSales = []) {
     if (address && !customer.address) customer.address = address;
     customer.purchases += 1;
     customer.revenue = round(customer.revenue + revenue);
-    customer.cost = round(customer.cost + costOf(sale));
+    customer.cost = round(customer.cost + cost);
     customer.profit = round(customer.profit + profit);
 
     const productMeta = `${productName || ""}::${productModel || ""}`;
@@ -325,7 +432,7 @@ export function buildCustomerPurchaseRows(netSales = []) {
     if (code) product.codes.add(code);
     product.purchases += 1;
     product.revenue = round(product.revenue + revenue);
-    product.cost = round(product.cost + costOf(sale));
+    product.cost = round(product.cost + cost);
     product.profit = round(product.profit + profit);
     customer.products.set(metaKey, product);
     customerMap.set(key, customer);
@@ -396,11 +503,16 @@ export function buildReport(sales = [], qrs = [], range = defaultRange()) {
   netSales.forEach((sale) => {
     const key = saleKey(sale);
     const item = salesMap.get(key) || emptyProduct(sale);
-    item.units += 1;
-    item.grossUnits += 1;
+    // Keep the folder-scoped canonical key on the row so images and "best
+    // seller" highlighting resolve to this exact product, not a shared id.
+    item.key = key;
+    item.id = key;
+    const units = quantityOf(sale);
+    item.units += units;
+    item.grossUnits += units;
     item.revenue += revenueOf(sale);
-    item.cost += costOf(sale);
-    item.profit += profitOf(sale);
+    item.cost += costOf(sale) * units;
+    item.profit += revenueOf(sale) - costOf(sale) * units;
     salesMap.set(key, item);
   });
 
@@ -409,11 +521,15 @@ export function buildReport(sales = [], qrs = [], range = defaultRange()) {
   returnedSales.forEach((sale) => {
     const key = saleKey(sale);
     const item = returnMap.get(key) || emptyProduct(sale);
+    item.key = key;
+    item.id = key;
     item.returns += 1;
     returnMap.set(key, item);
 
     // Also update sales map returns
     const sold = salesMap.get(key) || emptyProduct(sale);
+    sold.key = key;
+    sold.id = key;
     sold.returns += 1;
     salesMap.set(key, sold);
   });
@@ -423,19 +539,48 @@ export function buildReport(sales = [], qrs = [], range = defaultRange()) {
     (a, b) => b.returns - a.returns || b.returnRate - a.returnRate || a.productName.localeCompare(b.productName)
   );
 
+  // Attach product photos for the summary cards and tables. The lookup key is
+  // the folder-scoped product key (qrProductKey), so a photo always belongs to
+  // the same product that owns the sales. Matching on productId alone is unsafe
+  // because placeholder ids (e.g. "P1") can be shared across many products and
+  // would surface an unrelated photo. Name is only a last-resort fallback.
+  const imageByProductKey = new Map();
+  const imageByName = new Map();
+  safeQrs.forEach((qr) => {
+    if (!qr?.productImageUrl) return;
+    const key = qrProductKey(qr);
+    if (key && !imageByProductKey.has(key)) imageByProductKey.set(key, qr.productImageUrl);
+    const name = productLabel(qr);
+    if (name && !imageByName.has(name)) imageByName.set(name, qr.productImageUrl);
+  });
+  const decorateImage = (row) => {
+    if (!row) return row;
+    const key = row.key || row.id;
+    row.productImageUrl =
+      (key ? imageByProductKey.get(key) : null) ||
+      imageByName.get(row.productName) ||
+      "";
+    return row;
+  };
+  products.forEach(decorateImage);
+  returnRows.forEach(decorateImage);
+
   // 6. Totals calculation
   const totalRevenue = round(netSales.reduce((sum, sale) => sum + revenueOf(sale), 0));
-  const totalCost = round(netSales.reduce((sum, sale) => sum + costOf(sale), 0));
-  const totalProfit = round(netSales.reduce((sum, sale) => sum + profitOf(sale), 0));
+  const totalCost = round(netSales.reduce((sum, sale) => sum + costOf(sale) * quantityOf(sale), 0));
+  const totalProfit = round(totalRevenue - totalCost);
+  const totalUnits = netSales.reduce((sum, sale) => sum + quantityOf(sale), 0);
   const cohortReturns = soldInRange.filter(isReturned).length;
   const returnRate = soldInRange.length ? round((cohortReturns / soldInRange.length) * 100) : (returnedSales.length ? 100 : 0);
 
   const totals = {
-    units: netSales.length,
-    grossUnits: soldInRange.length,
+    units: totalUnits,
+    grossUnits: soldInRange.reduce((sum, sale) => sum + quantityOf(sale), 0),
     revenue: totalRevenue,
     cost: totalCost,
     profit: totalProfit,
+    transactions: netSales.length,
+    salesInRange: soldInRange.length,
     returns: returnedSales.length,
     returnRate,
     returnRateBase: soldInRange.length,
@@ -496,10 +641,11 @@ export function buildReport(sales = [], qrs = [], range = defaultRange()) {
   netSales.forEach((sale) => {
     const bucket = touchMonth(monthKeyFrom(saleEventDate(sale)));
     if (!bucket) return;
-    bucket.units += 1;
+    const units = quantityOf(sale);
+    bucket.units += units;
     bucket.revenue = round(bucket.revenue + revenueOf(sale));
-    bucket.cost = round(bucket.cost + costOf(sale));
-    bucket.profit = round(bucket.profit + profitOf(sale));
+    bucket.cost = round(bucket.cost + costOf(sale) * units);
+    bucket.profit = round(bucket.profit + revenueOf(sale) - costOf(sale) * units);
   });
 
   returnedSales.forEach((sale) => {
@@ -509,6 +655,29 @@ export function buildReport(sales = [], qrs = [], range = defaultRange()) {
   });
 
   const monthly = [...monthMap.values()].sort((a, b) => b.key.localeCompare(a.key));
+
+  // Full-year reports must show all twelve months, including months with no
+  // sales. Zero-filled months are genuine (no recorded sale), never invented
+  // revenue, so owners can see real gaps instead of a short list.
+  let monthlyRows = monthly;
+  if (range?.type === "year" && Number.isFinite(Number(range.year))) {
+    const year = Number(range.year);
+    monthlyRows = Array.from({ length: 12 }, (_, index) => {
+      const key = `${year}-${String(index + 1).padStart(2, "0")}`;
+      return monthMap.get(key) || {
+        key,
+        label: monthLabelFromKey(key),
+        units: 0,
+        revenue: 0,
+        cost: 0,
+        profit: 0,
+        returns: 0,
+      };
+    }).sort((a, b) => b.key.localeCompare(a.key));
+  }
+  const monthsWithSales = monthlyRows.filter((row) => row.units > 0 || row.revenue > 0);
+  const bestMonth = monthsWithSales.reduce((best, row) => (!best || row.revenue > best.revenue ? row : best), null);
+  const lowestMonth = monthsWithSales.reduce((low, row) => (!low || row.revenue < low.revenue ? row : low), null);
 
   // 9. Activity Feed / Sales in Range
   const activityMap = new Map();
@@ -529,12 +698,17 @@ export function buildReport(sales = [], qrs = [], range = defaultRange()) {
     totals,
     products,
     returnRows,
-    bestSellers: topBy(products.filter((item) => item.units > 0), "units"),
-    mostReturned: topBy(returnRows, "returns"),
-    highestReturnRate: topBy(returnRows.filter((item) => item.returns > 0), "returnRate"),
+    // Compact, ordered rankings. Only the first entry powers the summary card;
+    // the list also feeds exports and the dedicated Top Products view.
+    bestSellers: topSorted(products.filter((item) => item.units > 0), "units", 10),
+    mostReturned: topSorted(returnRows, "returns", 10),
+    highestReturnRate: topSorted(returnRows.filter((item) => item.returns > 0), "returnRate", 10),
     warrantyTotals,
     warrantyDetails,
-    monthly,
+    monthly: monthlyRows,
+    bestMonth,
+    lowestMonth,
+    monthsWithSales: monthsWithSales.length,
     customerPurchases,
     soldInRange,
     netSales,

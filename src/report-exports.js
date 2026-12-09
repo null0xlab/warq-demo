@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { categoryLabel, categoryGroup, groupLabel } from "../shared/categories.js";
 
 const moneyFormat = new Intl.NumberFormat("en-BD", { maximumFractionDigits: 2 });
 
@@ -231,6 +232,42 @@ function normalizeReport(report = {}) {
     .filter((c) => c.phone)
     .map((c, index) => ({ index: index + 1, name: c.name, phone: c.phone, address: c.address, purchases: c.purchases }));
 
+  const products = (report.products || []).map((p) => ({
+    productName: String(p.productName || ""),
+    brandName: String(p.brandName || ""),
+    productModel: String(p.productModel || ""),
+    category: String(p.category || "general_retail"),
+    categoryName: categoryLabel(p.category),
+    categoryGroup: groupLabel(categoryGroup(p.category)),
+    units: Number(p.units || 0),
+    sold: Number(p.sold ?? p.units ?? 0),
+    revenue: Number(p.revenue || 0),
+    cost: Number(p.cost || 0),
+    profit: Number(p.profit || 0),
+    returns: Number(p.returns || 0),
+    returnRate: Number(p.returnRate || 0),
+  }));
+
+  const categoryMap = new Map();
+  for (const product of products) {
+    if (!product.units && !product.returns) continue;
+    const entry = categoryMap.get(product.category) || {
+      key: product.category,
+      name: categoryLabel(product.category),
+      group: groupLabel(categoryGroup(product.category)),
+      units: 0,
+      revenue: 0,
+      profit: 0,
+      returns: 0,
+    };
+    entry.units += product.units;
+    entry.revenue += product.revenue;
+    entry.profit += product.profit;
+    entry.returns += product.returns;
+    categoryMap.set(product.category, entry);
+  }
+  const categories = [...categoryMap.values()].sort((a, b) => b.revenue - a.revenue || b.units - a.units);
+
   return {
     shopName: String(report.shopName || "WarQ Merchant"),
     label: String(report.label || "Complete history (All Time)"),
@@ -247,18 +284,8 @@ function normalizeReport(report = {}) {
       returnRateBase: Number(totals.returnRateBase || totals.grossUnits || 0),
       uniqueProductsSold: Number(totals.uniqueProductsSold || 0),
     },
-    products: (report.products || []).map((p) => ({
-      productName: String(p.productName || ""),
-      brandName: String(p.brandName || ""),
-      productModel: String(p.productModel || ""),
-      units: Number(p.units || 0),
-      sold: Number(p.sold ?? p.units ?? 0),
-      revenue: Number(p.revenue || 0),
-      cost: Number(p.cost || 0),
-      profit: Number(p.profit || 0),
-      returns: Number(p.returns || 0),
-      returnRate: Number(p.returnRate || 0),
-    })),
+    products,
+    categories,
     bestSellers: (report.bestSellers || []).map((p) => ({
       productName: String(p.productName || ""),
       brandName: String(p.brandName || ""),
@@ -365,6 +392,9 @@ function professionalExcelPayload(report = {}) {
       productName: product?.productName,
       brandName: product?.brandName,
       productModel: product?.productModel,
+      category: product?.category || "general_retail",
+      categoryName: categoryLabel(product?.category),
+      categoryGroup: groupLabel(categoryGroup(product?.category)),
       units: product?.units,
       grossUnits: product?.grossUnits,
       revenue: product?.revenue,
@@ -607,6 +637,9 @@ function buildCsvReport(n, { scope = "complete" } = {}) {
         p.revenue > 0 ? `${((p.profit / p.revenue) * 100).toFixed(1)}%` : "0.0%",
         p.returns,
         `${p.returnRate}%`,
+        p.categoryName || "—",
+        p.categoryGroup || "—",
+        p.category || "general_retail",
       ]);
     blocks.push(
       csvSection(
@@ -614,6 +647,7 @@ function buildCsvReport(n, { scope = "complete" } = {}) {
         [
           "Product Name", "Brand", "Model", "Units Sold", "Gross Units",
           "Revenue (BDT)", "Cost (BDT)", "Net Profit (BDT)", "Profit Margin (%)", "Returns", "Return Rate (%)",
+          "Category", "Category Group", "Category Key",
         ],
         productRows.length
           ? [
@@ -624,9 +658,29 @@ function buildCsvReport(n, { scope = "complete" } = {}) {
                 n.totals.revenue, n.totals.cost, n.totals.profit,
                 n.totals.revenue > 0 ? `${((n.totals.profit / n.totals.revenue) * 100).toFixed(1)}%` : "0.0%",
                 n.totals.returns, `${n.totals.returnRate}%`,
+                "—", "—", "—",
               ],
             ]
-          : [["No sales recorded in this period", "", "", "", "", "", "", "", "", "", ""]],
+          : [["No sales recorded in this period", "", "", "", "", "", "", "", "", "", "", "", "", ""]],
+      ),
+      "",
+    );
+
+    // 2b. Category Performance (grouped so it stays readable with a large taxonomy)
+    const categoryRows = (n.categories || []).map((entry) => [
+      entry.group || "—",
+      entry.name || "—",
+      entry.key || "general_retail",
+      entry.units,
+      entry.revenue,
+      entry.profit,
+      entry.returns,
+    ]);
+    blocks.push(
+      csvSection(
+        "Category Performance",
+        ["Category Group", "Category", "Category Key", "Units Sold", "Revenue (BDT)", "Net Profit (BDT)", "Returns"],
+        categoryRows.length ? categoryRows : [["—", "No category sales data in this period", "", "", "", "", ""]],
       ),
       "",
     );
@@ -1548,11 +1602,11 @@ function excelDashboardSheet(n) {
 
 // 2. Product-wise Sales & Profit
 function excelProductSalesSheet(n) {
-  const colW = excelColumnWidths([30, 18, 20, 14, 14, 18, 18, 18, 16, 12, 16], 16);
+  const colW = excelColumnWidths([30, 18, 20, 14, 14, 18, 18, 18, 16, 12, 16, 20, 20], 16);
   const rows = [];
-  rows.push(excelTitleRow("Product-wise Sales & Profit", 11));
-  rows.push(excelSubtitleRow(`${n.shopName}  ·  ${n.period}`, 11));
-  rows.push(excelBlankRow(11));
+  rows.push(excelTitleRow("Product-wise Sales & Profit", 13));
+  rows.push(excelSubtitleRow(`${n.shopName}  ·  ${n.period}`, 13));
+  rows.push(excelBlankRow(13));
   rows.push(excelHeaders([
     { label: "Product Name", align: "left" },
     { label: "Brand", align: "left" },
@@ -1565,6 +1619,8 @@ function excelProductSalesSheet(n) {
     { label: "Profit Margin", align: "right" },
     { label: "Returns", align: "right" },
     { label: "Return Rate (%)", align: "right" },
+    { label: "Category", align: "left" },
+    { label: "Category Group", align: "left" },
   ]));
 
   const activeProducts = n.products.filter((p) => p.units || p.returns);
@@ -1574,6 +1630,7 @@ function excelProductSalesSheet(n) {
       excelCell("", "String"), excelCell("", "String"), excelCell("", "String"),
       excelCell("", "String"), excelCell("", "String"), excelCell("", "String"),
       excelCell("", "String"), excelCell("", "String"), excelCell("", "String"), excelCell("", "String"),
+      excelCell("", "String"), excelCell("", "String"),
     ]));
   } else {
     activeProducts.forEach((p) => {
@@ -1591,6 +1648,8 @@ function excelProductSalesSheet(n) {
           excelCell(margin, "Percentage", "Percent"),
           excelCell(p.returns, "Integer", "Num2"),
           excelCell(p.returnRate, "Percentage", "Percent"),
+          excelCell(p.categoryName || "—", "String", "String"),
+          excelCell(p.categoryGroup || "—", "String", "String"),
         ]),
       );
     });
@@ -1611,6 +1670,8 @@ function excelProductSalesSheet(n) {
       excelCell(overallMargin, "Percentage", "TotalsPercent"),
       excelCell(n.totals.returns, "Integer", "TotalsNum"),
       excelCell(n.totals.returnRate, "Percentage", "TotalsPercent"),
+      excelCell("—", "String", "Totals"),
+      excelCell("—", "String", "Totals"),
     ]),
   );
 
@@ -3024,19 +3085,10 @@ async function buildBlob({ scope, format, report }) {
   throw new Error(`Unsupported format: ${format}`);
 }
 
-export async function buildProfessionalExportBlob({ format = "excel", report = {} }) {
-  const named = withLabel(report);
-  if (format === "pdf") {
-    const { buildPdfReport } = await import("./demo/pdf.js");
-    return buildPdfReport(professionalExcelPayload(named));
-  }
-  if (format === "excel" || format === "docx" || format === "csv") {
-    return buildBlob({ scope: "complete", format, report: named });
-  }
-  throw new Error(`Unsupported export format: ${format}`);
-}
-
+// Production renderer used by ReportPage download controls (Excel / DOCX / CSV).
+// PDF printing uses window.print() on the report page instead of a file download.
 export async function exportProfessionalCompleteReport({ format = "excel", report = {} }) {
+  // Include a short unique id so same-second re-downloads never collide on name.
   const base = `${safeFileName(report.shopName)}_Complete_Report_${dateStamp()}_${uniqueExportId()}`;
   const ext = format === "excel" ? "xlsx" : format === "docx" ? "docx" : format === "pdf" ? "pdf" : format === "csv" ? "csv" : null;
   const fileName = (format === "excel" || format === "docx" || format === "pdf") ? `${base}_Professional.${ext}` : `${base}.${ext}`;
@@ -3045,7 +3097,15 @@ export async function exportProfessionalCompleteReport({ format = "excel", repor
       alert("Unsupported export format.");
       return;
     }
-    await saveGeneratedExport(fileName, async () => buildProfessionalExportBlob({ format, report }));
+    await saveGeneratedExport(fileName, async () => {
+      // Demo seam: the production server renders the premium Excel/DOCX/PDF
+      // files. The static demo builds every format in the browser instead.
+      if (format === "pdf") {
+        const { buildPdfReport } = await import("./demo/pdf.js");
+        return buildPdfReport(professionalExcelPayload(report));
+      }
+      return buildBlob({ scope: "complete", format, report });
+    });
   } catch (err) {
     console.error("Complete report export failed:", err);
     alert(`Could not generate ${format.toUpperCase()} export: ${err?.message || "unknown error"}`);

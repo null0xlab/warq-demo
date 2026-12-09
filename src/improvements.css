@@ -1632,6 +1632,9 @@
 }
 
 .sale-price-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 800;
   color: #0d9488;
@@ -2041,6 +2044,71 @@
   transform: translateY(-1px);
 }
 
+/* Mobile Support entry: the desktop header nav is hidden below 860px, so the
+   Support dashboard needs its own visible header control on phones. */
+.header-support-button {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  flex-shrink: 0;
+}
+
+.header-support-button svg {
+  flex: 0 0 auto;
+}
+
+.header-support-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.header-support-button:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+.header-support-button.active {
+  background: #def8ec;
+  color: #0d9488;
+  border-color: #a7f3d0;
+}
+
+/* Very narrow phones: drop the label so the header never crowds the bell or
+   avatar. The icon keeps its accessible name. */
+@media (max-width: 340px) {
+  .header-support-button {
+    width: 36px;
+    padding: 0;
+  }
+  .header-support-button > span:not(.header-support-badge) {
+    display: none;
+  }
+}
+
 /* Header bell button & unread badges */
 .header-bell-button {
   display: none;
@@ -2121,6 +2189,9 @@
 
 @media (max-width: 860px) {
   .header-bell-button {
+    display: inline-flex;
+  }
+  .header-support-button {
     display: inline-flex;
   }
   .avatar-unread-badge {
@@ -3261,10 +3332,6 @@
 }
 
 
-.inventory-search { display:flex; align-items:center; gap:8px; margin:0 0 14px; padding:9px 12px; border:1px solid #dbe4ee; border-radius:10px; background:#fff; color:#64748b; }
-.inventory-search input { flex:1; min-width:0; border:0; outline:0; background:transparent; color:#0f172a; font:inherit; }
-.inventory-search .text-button { margin-left:auto; }
-
 /* Loading overlay & header account menu */
 .global-busy-overlay {
   position: fixed;
@@ -3318,6 +3385,17 @@
   font-size: 11px;
   color: #64748b;
   word-break: break-word;
+}
+.header-menu-user-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.header-menu-avatar {
+  flex: 0 0 34px;
+}
+.header-menu-user-text {
+  min-width: 0;
 }
 .header-menu button {
   width: 100%;
@@ -3613,8 +3691,31 @@
   .announcement-user-toolbar { flex-direction: column; align-items: stretch; }
 }
 
-.period-toolbar,
-.analytics-panels { margin-top: 18px; }
+.period-toolbar { margin-top: 18px; }
+
+/* Report & product-performance pages: one consistent vertical rhythm between
+   the page header, period toolbar, letterhead and every panel, so a panel can
+   never sit flush against its neighbour. */
+.report-page > * + * {
+  margin-top: 18px;
+}
+
+/* Every analytics surface (dashboard summary, full report, product
+   performance) stacks its cards in ONE flow column with a single uniform gap.
+   This replaces the mix of per-component top/bottom margins that let some
+   cards touch while others had extra space. */
+.analytics-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  margin-top: 18px;
+  margin-bottom: 18px;
+}
+.analytics-panels > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
 .period-toolbar {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -3880,6 +3981,401 @@
   font-weight: 500;
 }
 
+/* Single-product spotlight cards (Best Selling / Most Returned).
+   Render exactly one product with a clamped name so a large catalog can never
+   stretch the card; the full ranking lives in the dedicated view. */
+.product-spotlight {
+  min-width: 0;
+  overflow: hidden;
+}
+.product-spotlight .spotlight-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+/* Shared product thumbnail — used by the summary spotlights AND the dedicated
+   ranking table so both surfaces show the identical image for a product. */
+.product-thumb {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f1f5f9;
+  border: 1px solid #eef2f6;
+  color: #94a3b8;
+}
+.product-thumb img {
+  width: 100%;
+  height: 100%;
+  /* contain (not cover) keeps the whole product visible — never cropped */
+  object-fit: contain;
+  display: block;
+  background: #fff;
+}
+.product-spotlight .spotlight-media,
+.rank-product-media {
+  width: 42px;
+  height: 42px;
+  padding: 2px;
+}
+.product-spotlight .spotlight-media {
+  border-radius: 10px;
+}
+.rank-product-media {
+  border-radius: 9px;
+}
+.product-spotlight .spotlight-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.product-spotlight .spotlight-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.product-spotlight .spotlight-metric {
+  font-size: 11.5px;
+  color: #334155;
+  font-weight: 600;
+}
+.product-spotlight .spotlight-submetric {
+  font-size: 11px;
+  color: #64748b;
+}
+.product-spotlight .spotlight-empty {
+  font-size: 15px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+.product-spotlight .spotlight-action {
+  margin-top: auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: none;
+  border: 0;
+  padding: 2px 0 0;
+  color: #2563eb;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.product-spotlight .spotlight-action:hover {
+  text-decoration: underline;
+}
+
+/* Balanced spotlight row: equal-height, comfortably sized summary cards so the
+   Best Selling and Most Returned cards line up even when product names differ
+   in length, and never squeeze against each other. */
+.spotlight-grid {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: stretch;
+}
+.spotlight-grid .product-spotlight {
+  min-height: 128px;
+}
+
+/* Dedicated product-performance view */
+.top-products-page .rankings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0 4px;
+}
+.rankings-refreshing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+.spin {
+  animation: warq-spin 0.9s linear infinite;
+}
+@keyframes warq-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.rankings-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #94a3b8;
+}
+.rankings-search:focus-within {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+.rankings-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  font-size: 13px;
+  color: #0f172a;
+  background: transparent;
+}
+.rankings-search-clear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  padding: 2px;
+  color: #94a3b8;
+  cursor: pointer;
+}
+.rankings-search-clear:hover {
+  color: #475569;
+}
+.rankings-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.rankings-select select {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  background: #fff;
+  color: #0f172a;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.rankings-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #475569;
+}
+.product-rankings-panel .panel-heading {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.product-rankings-panel .analytics-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.product-rankings-table .rank-col {
+  width: 60px;
+}
+.product-rankings-table .rank-brand-col {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.product-rankings-table .rank-returns-col {
+  width: 84px;
+}
+.product-rankings-table .rank-details-col {
+  width: 84px;
+}
+.product-rankings-table th,
+.product-rankings-table td {
+  vertical-align: middle;
+}
+.product-rankings-table tbody tr.rank-row {
+  cursor: pointer;
+}
+.product-rankings-table tbody.is-loading {
+  opacity: 0.55;
+}
+.rank-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rank-chip.top {
+  background: #dcfce7;
+  color: #15803d;
+}
+.rank-product {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.rank-product-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rank-product-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-product-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.return-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #ea580c;
+  font-weight: 700;
+}
+.rankings-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.rankings-pager-summary {
+  font-size: 12.5px;
+  color: #64748b;
+}
+.rankings-pager-controls {
+  display: flex;
+  gap: 8px;
+}
+.rankings-detail-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 80;
+}
+.rankings-detail {
+  position: relative;
+  background: #fff;
+  border-radius: 16px;
+  padding: 22px;
+  max-width: 460px;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+.rankings-detail-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  cursor: pointer;
+}
+.rankings-detail-close:hover {
+  background: #e2e8f0;
+}
+.rankings-detail-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-right: 34px;
+}
+.rankings-detail-media {
+  width: 56px;
+  height: 56px;
+  padding: 3px;
+  border-radius: 12px;
+}
+.rankings-detail-title {
+  min-width: 0;
+}
+.rankings-detail-head h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+.rankings-detail-head p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.rankings-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 18px;
+}
+.rankings-detail-grid dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  font-weight: 700;
+}
+.rankings-detail-grid dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.rankings-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.analytics-empty-state.error {
+  color: #b91c1c;
+}
+
 /* Modern Analytics Panels & Tables */
 .analytics-panel {
   background: #ffffff;
@@ -3955,6 +4451,457 @@
 .analytics-highlight {
   font-weight: 700;
   color: #0f172a;
+}
+
+/* ==========================================================================
+   PRODUCT PERFORMANCE — ranked horizontal bars + sortable table
+   ========================================================================== */
+
+.analytics-performance-panel {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.performance-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.performance-view-toggle {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  background: #f1f5f9;
+  border-radius: 10px;
+}
+.performance-view-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  min-height: 36px;
+}
+.performance-view-toggle button.is-active {
+  background: #ffffff;
+  color: #059669;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+.performance-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+.performance-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 0 12px;
+  height: 40px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #94a3b8;
+}
+.performance-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #0f172a;
+}
+.performance-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+}
+.performance-metric-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.performance-control-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+  white-space: nowrap;
+}
+.performance-metric-scroll {
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px;
+  background: #f1f5f9;
+  border-radius: 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.performance-metric-scroll button {
+  border: none;
+  background: transparent;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: 32px;
+}
+.performance-metric-scroll button.is-active {
+  background: #ffffff;
+  color: #059669;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+.performance-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.performance-select select {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.performance-scale {
+  display: inline-flex;
+  padding: 3px;
+  background: #f1f5f9;
+  border-radius: 10px;
+}
+.performance-scale button {
+  border: none;
+  background: transparent;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  min-height: 32px;
+}
+.performance-scale button.is-active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+.performance-chart-region {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.performance-chart-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.performance-chart {
+  width: 100%;
+  height: 100%;
+}
+.performance-chart-spinner {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  color: #059669;
+  animation: performance-spin 1s linear infinite;
+  z-index: 2;
+}
+@keyframes performance-spin {
+  to { transform: rotate(360deg); }
+}
+.performance-insight {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+}
+.performance-inline-error {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #b91c1c;
+}
+.performance-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+}
+.performance-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.performance-skeleton-label {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 12px;
+  border-radius: 6px;
+  background: #e2e8f0;
+}
+.performance-skeleton-bar {
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef2f6, #e2e8f0, #eef2f6);
+  background-size: 200% 100%;
+  animation: performance-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes performance-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.performance-table-region {
+  margin-top: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.performance-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #f1f5f9;
+  border-radius: 12px;
+}
+.performance-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.performance-table th,
+.performance-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  white-space: nowrap;
+}
+.performance-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.performance-table tbody tr:hover {
+  background: #f8fafc;
+}
+.performance-th {
+  background: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+  text-align: left;
+}
+.performance-th.is-right {
+  text-align: right;
+}
+.performance-th.is-rank {
+  width: 42px;
+  text-align: center;
+}
+.performance-td.is-rank {
+  text-align: center;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+.performance-td.is-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.performance-td.is-product {
+  max-width: 260px;
+  white-space: normal;
+}
+.performance-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.performance-th.is-right .performance-sort {
+  justify-content: flex-end;
+}
+.performance-sort svg.is-active {
+  color: #059669;
+}
+.performance-product-name {
+  display: block;
+  font-weight: 600;
+  color: #0f172a;
+}
+.performance-product-brand {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+}
+.performance-td-value {
+  display: block;
+}
+.performance-mini {
+  display: block;
+  width: 72px;
+  height: 4px;
+  margin: 5px 0 0 auto;
+  border-radius: 3px;
+  background: #eef2f6;
+  overflow: hidden;
+}
+.performance-mini-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.performance-mini-fill.is-positive {
+  background: #059669;
+}
+.performance-mini-fill.is-negative {
+  background: #dc2626;
+}
+.performance-table-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.performance-table-summary {
+  font-size: 12px;
+  color: #64748b;
+}
+.performance-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.performance-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.performance-page-size select {
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.performance-pager button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+}
+.performance-pager button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .performance-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .performance-view-toggle {
+    align-self: flex-start;
+  }
+  .performance-view-toggle button {
+    min-height: 40px;
+  }
+  .performance-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .performance-search {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .performance-metric-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .performance-metric-scroll {
+    width: 100%;
+  }
+  .performance-metric-scroll button {
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .performance-select {
+    justify-content: space-between;
+  }
+  .performance-select select {
+    flex: 1 1 auto;
+  }
+  .performance-scale {
+    width: 100%;
+  }
+  .performance-scale button {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+  .performance-table th,
+  .performance-table td {
+    padding: 8px 10px;
+  }
+  .performance-mini {
+    width: 56px;
+  }
+  .performance-pager button {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* ==========================================================================
@@ -5320,10 +6267,10 @@
   .activity-feed-list {
     margin-top: 0 !important;
     padding-top: 0 !important;
-    /* Small, natural end-clearance so the last card's "Mark as Returned"
-       button is not hidden behind the fixed bottom nav / floating scan
-       button, without leaving a large blank area at the end of the scroll. */
-    padding-bottom: 48px !important;
+    /* Modest end gap for the last card's shadow. The fixed bottom nav / floating
+       scan button are cleared once, at the page level, by .app-shell — so the
+       feed no longer needs to reserve a large band at the end of its scroll. */
+    padding-bottom: 12px !important;
   }
 
   /* 2. Compact card container */
@@ -7746,5 +8693,357 @@
   .manage-history-scroll {
     max-height: none;
     overflow: visible;
+  }
+}
+
+/* Public customer QR product catalogue details */
+.public-product-image {
+  margin-bottom: 12px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.public-product-image img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+}
+
+.public-product-image.is-placeholder img {
+  max-height: 200px;
+  padding: 18px;
+  opacity: 0.85;
+}
+
+.public-product-category {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #0d9488;
+}
+
+.public-product-description {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #334155;
+}
+
+.public-product-specs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+}
+
+.public-product-specs > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.public-product-specs span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #8492a6;
+}
+
+.public-product-specs strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  word-break: break-word;
+}
+
+.public-product-terms {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+}
+
+.public-product-terms strong {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #0f766e;
+}
+
+.public-product-terms p {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #134e4a;
+}
+
+.public-product-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 12px;
+}
+
+.public-product-links a {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0d9488;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .public-product-specs {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- QR folder advanced search & filters ---- */
+/* Two-row grid: the search spans the full width with the reset action on its
+   right, and the four filters sit in an even row beneath it. Cells stretch so
+   every control in a row shares one height, and values wrap instead of being
+   ellipsised, so nothing is ever cut off. */
+.qr-folder-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: stretch;
+  gap: 10px 12px;
+  margin: 0 0 16px;
+  position: relative;
+  z-index: 20;
+}
+
+.qr-folder-filters .qr-folder-filters-search {
+  grid-column: 1 / 5;
+  grid-row: 1;
+  margin: 0;
+}
+
+.qr-folder-filters .qr-folder-filter {
+  grid-row: 2;
+  min-width: 0;
+}
+
+.qr-folder-filters .data-toolbar-select-btn {
+  height: 100%;
+  min-height: 44px;
+  align-items: center;
+}
+
+.qr-folder-filters .data-toolbar-select-value {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+
+.qr-folder-filters .data-toolbar-dropdown-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.qr-folder-filters .category-filter {
+  min-width: 0;
+}
+
+.qr-folder-filters .category-filter-trigger {
+  height: 100%;
+  min-height: 44px;
+}
+
+.qr-folder-filters-reset {
+  grid-column: 5;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  white-space: nowrap;
+}
+
+/* Dropdown popup: the container is a column flex box so a search field (when
+   present) stays pinned as a header while only the option list scrolls. The
+   container's own padding moves onto the header/list so the rounded corners
+   and scroll region stay clean and nothing shows through behind the search. */
+.data-toolbar-dropdown {
+  display: flex;
+  flex-direction: column;
+  max-height: min(340px, 60vh);
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Search field — a composite control. The <label> is the one and only visible
+   box (border, radius, padding, focus ring); the <input> inside is a bare text
+   field. The inner input therefore resets *every* inherited global input style
+   — including the global `input:focus` box-shadow — in one place, so no second
+   border or glow can ever stack on top of the label's focus ring. */
+.data-toolbar-dropdown-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  box-sizing: border-box;
+  height: 38px;
+  margin: 6px 6px 0;
+  padding: 0 10px;
+  border: 1.5px solid #dce4ef;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #64748b;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.data-toolbar-dropdown-search:hover {
+  border-color: #cbd5e1;
+}
+
+/* Single, subtle highlight that mirrors the app-wide WarQ input focus. */
+.data-toolbar-dropdown-search:focus-within {
+  border-color: #14b389;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(20, 179, 137, 0.13);
+}
+
+.data-toolbar-dropdown-search > svg {
+  flex: none;
+}
+
+.data-toolbar-dropdown-search input,
+.data-toolbar-dropdown-search input:focus,
+.data-toolbar-dropdown-search input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.data-toolbar-dropdown-search input::placeholder {
+  color: #94a3b8;
+}
+
+.data-toolbar-dropdown-search input::-webkit-search-cancel-button,
+.data-toolbar-dropdown-search input::-webkit-search-decoration {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.data-toolbar-dropdown-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: #e8eef6;
+  color: #64748b;
+  cursor: pointer;
+  padding: 0;
+}
+
+.data-toolbar-dropdown-clear:hover {
+  background: #dbe4ee;
+  color: #0f172a;
+}
+
+.data-toolbar-dropdown-count {
+  margin: 6px 12px 0;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.data-toolbar-dropdown-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+
+.data-toolbar-dropdown-empty {
+  margin: 4px 0;
+  padding: 10px 12px;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 12.5px;
+}
+
+@media (max-width: 860px) {
+  .qr-folder-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qr-folder-filters .qr-folder-filters-search {
+    grid-column: 1 / -1;
+  }
+  .qr-folder-filters .qr-folder-filter {
+    grid-row: auto;
+  }
+  /* Stack each filter's label above its value on narrow screens so the value
+     keeps the full cell width instead of being squeezed beside the label. */
+  .qr-folder-filters .data-toolbar-select-btn {
+    padding: 8px 12px;
+  }
+  .qr-folder-filters .data-toolbar-select-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .qr-folder-filters-reset {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-self: stretch;
+  }
+  /* Keep a dropdown inside its column so a wide menu (long brand names) can
+     never spill past the screen edge on narrow layouts. */
+  .qr-folder-filters .data-toolbar-dropdown {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .qr-folder-filters .category-filter-trigger-text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  /* Keep the category popover inside its column on narrow screens so it can
+     never spill past the viewport edge. */
+  .qr-folder-filters .category-filter-popover {
+    left: 0;
+    right: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media print {
+  .qr-folder-filters {
+    display: none !important;
   }
 }

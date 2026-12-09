@@ -23,12 +23,13 @@ import {
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   BadgeCheck,
   Bell,
+  Boxes,
   Calendar,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
@@ -40,7 +41,9 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  Globe,
   HelpCircle,
+  ImagePlus,
   Info,
   KeyRound,
   LoaderCircle,
@@ -49,10 +52,12 @@ import {
   MapPin,
   MessageCircle,
   PackagePlus,
+  Percent,
   Phone,
   Plus,
   Printer,
   QrCode,
+  Receipt,
   RefreshCcw,
   RotateCcw,
   ScanLine,
@@ -63,6 +68,7 @@ import {
   Store,
   Timer,
   Trash2,
+  TrendingDown,
   TrendingUp,
   UserRound,
   Users,
@@ -96,10 +102,15 @@ import "./styles.css";
 import "./improvements.css";
 import "./responsive.css";
 import "./ui-polish.css";
+import "./redesign-polish.css";
+import "./search-ui.css";
+import "./product-details.css";
+import "./demo/demo-styles.css";
 import {
   AdminAnnouncementComposer,
   AdminProfileView,
   AdminSentNotificationsList,
+  DataToolbarSelect,
   GlobalBusyOverlay,
   HeaderMenu,
   LoadingButton,
@@ -108,8 +119,12 @@ import {
   PaymentBrandLogo,
 } from "./ui-enhancements";
 import { bindRealtimeSync } from "./realtime";
-import { buildReport, defaultRange, qrProductKey } from "./report-analytics";
-import { AnalyticsPanels, PeriodToolbar, ReportPage } from "./report-ui";
+import { buildReport, dateInputValue, defaultRange, qrProductKey, allTimeRange, customRange, lastDaysRange, lastMonthRange, monthRange, todayRange, yearRange, yesterdayRange } from "./report-analytics";
+import { AnalyticsPanels, PeriodToolbar, rangeDateBounds, ReportPage } from "./report-ui";
+import { TopProductsView } from "./report-top-products";
+import { Dashboard, DashboardSkeleton } from "./dashboard-ui";
+import { LanguageProvider, useI18n } from "./i18n";
+import { compressProfileImage } from "./image-upload";
 import { AdminSupportPanel, ChatBoard } from "./chat-board";
 import {
   remainingSecondsUntil,
@@ -118,6 +133,7 @@ import {
   useWallClockNow,
 } from "./wall-clock";
 import { PublicCustomerWarranty } from "./public-warranty";
+// Demo-only seams. These modules never exist in the production project.
 import CustomerPortal from "./customer-portal";
 import SandboxCheckout from "./sandbox-checkout";
 import AiPreviewModule from "./ai-preview";
@@ -125,12 +141,41 @@ import { mountDemoUi } from "./demo/demo-ui.jsx";
 import { registerQrRecords, qrScanUrl } from "./demo/qr-payload.js";
 import { ensureSeeded } from "./demo/seed.js";
 import { BASE_PATH } from "./demo/config.js";
+import { AiBusinessInsights } from "./ai-business-insights";
+import { WarrantySupportAdmin } from "./warranty-support-admin";
+import { CategoryPicker } from "./category-picker";
+import { CategoryFilter } from "./category-filter";
+import { CategoryBadge } from "./category-badge";
+import { ActiveFilterChips, FilterBar, SearchBar } from "./search-bar";
+import { DateRangeFilter, NumberRangeFilter } from "./date-range-filter";
+import { useDebouncedValue, useHashFilters, useLatestRequest } from "./use-search";
+import { buildHaystack, buildPhoneHaystack, highlightSegments, matchesAllTokens, tokenize } from "./search-utils";
+import {
+  computeProductMetrics,
+  hasWarranty,
+  isActivatedUnit,
+  isInStockUnit,
+  isReturnedUnit,
+  isSoldUnit,
+  productEarliestCreatedAt,
+  resolveUnitCost,
+  saleQuantityOf,
+  saleRevenueOf,
+  salesForProduct,
+  salesProfitBreakdown,
+  unitsForProduct,
+  warrantyDurationOf,
+  warrantyExpiryOf,
+  warrantyStateOf,
+} from "./product-metrics";
+import { categoryGroup, categoryLabel, categorySearchText, groupLabel, normalizeCategory } from "../shared/categories.js";
 
 const PLANS = [
   { id: "monthly", name: "1 Month", price: 50, badge: null, desc: "Flexible starter access for quick needs", save: null },
   { id: "halfYearly", name: "6 Months", price: 200, badge: "Most Popular", desc: "Best balance of flexibility & savings", save: "Save 33%" },
   { id: "yearly", name: "1 Year", price: 350, badge: "Best Value", desc: "Full year of uninterrupted warranty management", save: "Save 42%" },
 ];
+
 const colors = ["#22c55e", "#f59e0b", "#465e80", "#7c5ce0"];
 const money = (value) =>
   new Intl.NumberFormat("en-BD", { maximumFractionDigits: 2 }).format(
@@ -256,9 +301,6 @@ const errorText = (error) =>
     "permission-denied": error?.message || "You do not have permission to perform this action.",
     "failed-precondition": error?.message,
     "auth/invalid-credential": "Invalid email or password.",
-    "auth/admin-account":
-      error?.message ||
-      "This is an administrator account. Sign in from the Admin page (open #/admin) with the Admin ID.",
     "auth/email-already-in-use": "An account already uses this email address.",
     "auth/weak-password": "Use a password with at least 8 characters.",
   })[error?.code] ||
@@ -268,21 +310,22 @@ const errorText = (error) =>
   "Please try again.";
 
 function SessionBootError({ message, busy, onRetry, onLogout }) {
+  const { t } = useI18n();
   return (
     <main className="loading-screen">
       <section className="panel session-error">
         <div className="brand-mark">
           <AlertCircle />
         </div>
-        <h1>Could not open your WarQ workspace</h1>
-        <p>{message || "WarQ could not finish signing you in. Please try again."}</p>
+        <h1>{t("auth.sessionErrTitle")}</h1>
+        <p>{message || t("auth.sessionErrDefault")}</p>
         <div className="session-error-actions">
           <button className="primary-button" onClick={onRetry} disabled={busy}>
             {busy ? <LoaderCircle className="spin" size={16} /> : <RefreshCcw size={16} />}
-            Retry
+            {t("auth.retryBtn")}
           </button>
           <button className="secondary-button" onClick={onLogout} disabled={busy}>
-            Sign out
+            {t("auth.signOutBtn")}
           </button>
         </div>
       </section>
@@ -306,6 +349,8 @@ function scannedWarqCode(value) {
 }
 /** Path-based URL so Google Lens / camera / third-party scanners open the public page. */
 function qrUrl(code) {
+  // Demo seam: GitHub Pages hosts the app under /warq-demo/ and the QR payload
+  // module owns the canonical scan URL (including the offline payload token).
   return qrScanUrl(code);
 }
 
@@ -316,10 +361,13 @@ const APP_VIEWS = new Set([
   "qrs",
   "sales",
   "report",
+  "products",
   "profile",
   "scanner",
   "chat",
   "notifications",
+  "ai",
+  "support",
 ]);
 
 function parseAppRoute(hash = window.location.hash) {
@@ -339,6 +387,7 @@ function parseAppRoute(hash = window.location.hash) {
   if (hash === "#/admin" || hash.startsWith("#/admin/")) {
     return { view: "dashboard", product: false, scan: "", admin: true, sandbox: "" };
   }
+  // Demo seam: the sandbox checkout is a demo-only route.
   const sandboxMatch = hash.match(/^#\/sandbox\/([^/?#]+)/);
   if (sandboxMatch) {
     return {
@@ -396,7 +445,8 @@ function replaceAppRoute(view, withProduct = false) {
   );
 }
 
-function warrantyText(duration) {
+function warrantyText(duration, formatDurationFn = null) {
+  if (typeof formatDurationFn === "function") return formatDurationFn(duration);
   if (!duration) return "No Warranty";
   const labels = [
     ["months", "Month"],
@@ -425,6 +475,7 @@ function remaining(end, nowMs = serverNow()) {
 }
 
 function LiveAccessCountdown({ endsAt, onExpire, compact = false }) {
+  const { t, formatNumber } = useI18n();
   // Timestamp-based: remaining = endsAt - wall clock (offline time still elapses).
   const nowTime = useWallClockNow();
   const expireNotifiedRef = useRef(false);
@@ -444,62 +495,65 @@ function LiveAccessCountdown({ endsAt, onExpire, compact = false }) {
     }
   }, [endsAt, diffSec]);
 
-  if (!endsAt) return <span className="pill neutral">No expiration</span>;
+  if (!endsAt) return <span className="pill neutral">{t("live.noExpiration")}</span>;
 
   if (diffSec <= 0) {
     return (
       <span className="live-countdown-badge expired">
-        <Clock size={compact ? 12 : 14} /> Expired (00:00:00)
+        <Clock size={compact ? 12 : 14} /> {t("live.expiredZero")}
       </span>
     );
   }
 
   const { days, hours, minutes, seconds: secs } = splitCountdownParts(diffSec);
-
+  const pad2 = (n) => formatNumber(n, { minimumIntegerDigits: 2, useGrouping: false });
   const parts = [];
-  if (days > 0) parts.push(`${days}d`);
-  if (days > 0 || hours > 0) parts.push(`${String(hours).padStart(2, "0")}h`);
-  parts.push(`${String(minutes).padStart(2, "0")}m`);
-  parts.push(`${String(secs).padStart(2, "0")}s`);
+  if (days > 0) parts.push(`${formatNumber(days, { useGrouping: false })}d`);
+  if (days > 0 || hours > 0) parts.push(`${pad2(hours)}h`);
+  parts.push(`${pad2(minutes)}m`);
+  parts.push(`${pad2(secs)}s`);
 
   return (
     <span className={`live-countdown-badge active ${diffSec < 300 ? "urgent" : ""}`}>
       <Clock size={compact ? 12 : 14} className="spin-slow" />
-      <strong>{parts.join(" ")}</strong> Remaining
+      <strong>{parts.join(" ")}</strong> {t("live.remainingSuffix")}
     </span>
   );
 }
 
 function LiveWarrantyTimer({ expiresAt, duration, status, compact = false }) {
+  const { t, formatNumber } = useI18n();
   // Timestamp-based against qr.warrantyExpiresAt — downtime never extends coverage.
   const nowTime = useWallClockNow();
 
-  if (status === "returned") return <span className="pill danger"><RotateCcw size={compact ? 11 : 13} /> Warranty Voided</span>;
-  if (!duration) return <span className="pill neutral">No Warranty</span>;
+  if (status === "returned") return <span className="pill danger"><RotateCcw size={compact ? 11 : 13} /> {t("live.warrantyVoided")}</span>;
+  if (!duration) return <span className="pill neutral">{t("common.noWarranty")}</span>;
   const isActivated = status === "activated";
-  if (!isActivated) return <span className="pill warning"><Clock size={compact ? 11 : 13} /> Awaiting Activation</span>;
-  if (!expiresAt) return <span className="pill neutral">No Expiry Date</span>;
+  if (!isActivated) return <span className="pill warning"><Clock size={compact ? 11 : 13} /> {t("live.awaitingActivation")}</span>;
+  if (!expiresAt) return <span className="pill neutral">{t("live.noExpiryDate")}</span>;
 
   const diffSec = remainingSecondsUntil(expiresAt, nowTime);
 
   if (diffSec <= 0) {
-    return <span className="pill danger"><AlertTriangle size={compact ? 11 : 13} /> Warranty Expired</span>;
+    return <span className="pill danger"><AlertTriangle size={compact ? 11 : 13} /> {t("live.warrantyExpired")}</span>;
   }
 
   const { days, hours, minutes, seconds: secs } = splitCountdownParts(diffSec);
+  const num = (n) => formatNumber(n, { useGrouping: false });
+  const pad2 = (n) => formatNumber(n, { minimumIntegerDigits: 2, useGrouping: false });
 
   let timeString = "";
   if (days > 0) {
-    timeString = `${days}d ${hours}h ${minutes}m ${secs}s`;
+    timeString = `${num(days)}d ${num(hours)}h ${num(minutes)}m ${num(secs)}s`;
   } else if (hours > 0) {
-    timeString = `${hours}h ${minutes}m ${secs}s`;
+    timeString = `${num(hours)}h ${num(minutes)}m ${num(secs)}s`;
   } else {
-    timeString = `${String(minutes).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+    timeString = `${pad2(minutes)}m ${pad2(secs)}s`;
   }
 
   return (
     <span className={`pill success live-warranty-badge ${diffSec < 60 ? "urgent" : ""}`}>
-      <Clock size={compact ? 11 : 13} className="spin-slow" /> <strong>{timeString}</strong> Remaining
+      <Clock size={compact ? 11 : 13} className="spin-slow" /> <strong>{timeString}</strong> {t("live.remainingSuffix")}
     </span>
   );
 }
@@ -599,13 +653,14 @@ function Lifetime({ qr, compact = false }) {
   );
 }
 function Loading() {
+  const { t } = useI18n();
   return (
     <main className="loading-screen">
       <div className="brand-mark">
         <QrCode />
       </div>
       <LoaderCircle className="spin" />
-      <p>Opening WarQ securely…</p>
+      <p>{t("common.loadingSecurely")}</p>
     </main>
   );
 }
@@ -619,7 +674,10 @@ function Header({
   view = "dashboard",
   navigate,
   onScan,
+  features = {},
+  supportActiveCount = 0,
 }) {
+  const { t, formatNumber } = useI18n();
   return (
     <header className="app-header">
       <div
@@ -641,12 +699,13 @@ function Header({
       {!admin && navigate && (
         <nav className="header-nav" aria-label="Main navigation">
           {[
-            ["dashboard", ShoppingBag, "Dashboard"],
-            ["requests", PackagePlus, "Requests"],
-            ["qrs", QrCode, "QR Folders"],
-            ["sales", CircleDollarSign, "Sales"],
-            ["report", TrendingUp, "Analytics"],
-            ["chat", MessageCircle, "Chat"],
+            ["dashboard", ShoppingBag, t("nav.dashboard")],
+            ["requests", PackagePlus, t("nav.requests")],
+            ["qrs", QrCode, t("nav.qrs")],
+            ["sales", CircleDollarSign, t("nav.sales")],
+            ["report", TrendingUp, t("nav.analytics")],
+            ["chat", MessageCircle, t("nav.chat")],
+            ...(features.supportRequests ? [["support", ClipboardList, t("nav.support")]] : []),
           ].map(([id, Icon, label]) => (
             <button
               key={id}
@@ -656,6 +715,11 @@ function Header({
             >
               <Icon size={15} />
               <span>{label}</span>
+              {id === "support" && supportActiveCount > 0 && (
+                <span className="header-support-badge">
+                  {supportActiveCount > 99 ? "99+" : formatNumber(supportActiveCount)}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -667,10 +731,27 @@ function Header({
             type="button"
             className="header-scan-button"
             onClick={onScan}
-            title="Scan QR code with camera"
+            title={t("nav.scanQr")}
           >
             <ScanLine size={15} />
-            <span>Scan QR</span>
+            <span>{t("nav.scanQr")}</span>
+          </button>
+        )}
+        {!admin && navigate && features.supportRequests && (
+          <button
+            type="button"
+            className={`header-support-button ${view === "support" ? "active" : ""}`}
+            onClick={() => navigate("support")}
+            title={t("nav.support")}
+            aria-label={t("nav.support")}
+          >
+            <ClipboardList size={17} />
+            <span>{t("nav.support")}</span>
+            {supportActiveCount > 0 && (
+              <span className="header-support-badge">
+                {supportActiveCount > 99 ? "99+" : formatNumber(supportActiveCount)}
+              </span>
+            )}
           </button>
         )}
         {!admin && onNotifications && (
@@ -678,13 +759,13 @@ function Header({
             type="button"
             className={`header-bell-button ${view === "notifications" ? "active" : ""}`}
             onClick={onNotifications}
-            title={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
-            aria-label="View notifications"
+            title={unreadCount > 0 ? `${t("nav.notifications")} (${formatNumber(unreadCount)})` : t("nav.notifications")}
+            aria-label={t("nav.notifications")}
           >
             <Bell size={18} />
             {unreadCount > 0 && (
               <span className="header-bell-badge">
-                {unreadCount > 99 ? "99+" : unreadCount}
+                {unreadCount > 99 ? "99+" : formatNumber(unreadCount)}
               </span>
             )}
           </button>
@@ -742,15 +823,6 @@ const SALES_PAGE_SIZE = 8;
 const FOLDER_PAGE_SIZE = 8;
 const FOLDER_QR_PAGE_SIZE = 12;
 
-function useDebouncedValue(value, delay = 220) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
-
 function usePagedList(items, pageSize) {
   const [page, setPage] = useState(1);
   const total = items.length;
@@ -770,134 +842,14 @@ function usePagedList(items, pageSize) {
   };
 }
 
-function DataSearchInput({ value, onChange, placeholder, label }) {
-  return (
-    <label className="data-search" aria-label={label || "Search"}>
-      <Search size={16} />
-      <input
-        type="search"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder || "Search…"}
-      />
-      {value ? (
-        <button
-          type="button"
-          className="data-search-clear"
-          onClick={() => onChange("")}
-          aria-label="Clear search"
-          title="Clear search"
-        >
-          <X size={14} />
-        </button>
-      ) : null}
-    </label>
-  );
-}
-
-function DataToolbarSelect({ value, onChange, options = [], label = "Sort", className = "" }) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef(null);
-
-  const normalizedOptions = useMemo(() => {
-    return options.map((opt) => {
-      if (Array.isArray(opt)) {
-        return { id: opt[0], text: opt[1] };
-      }
-      if (opt && typeof opt === "object") {
-        return { id: opt.id ?? opt.value, text: opt.text ?? opt.label ?? opt.name };
-      }
-      return { id: opt, text: String(opt) };
-    });
-  }, [options]);
-
-  const selectedOption =
-    normalizedOptions.find((opt) => String(opt.id) === String(value)) || normalizedOptions[0];
-  const selectedText = selectedOption ? selectedOption.text : String(value || "");
-
-  useEffect(() => {
-    if (!open) return;
-    const handleOutsideClick = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
-
-  const handleSelect = (optionId) => {
-    onChange?.(optionId);
-    setOpen(false);
-  };
-
-  return (
-    <div
-      className={`data-toolbar-select-wrap ${open ? "is-open" : ""} ${className}`.trim()}
-      ref={containerRef}
-    >
-      <button
-        type="button"
-        className={`data-toolbar-select-btn ${open ? "is-open" : ""}`}
-        onClick={() => setOpen((prev) => !prev)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={`${label}: ${selectedText}`}
-      >
-        <span className="data-toolbar-select-left">
-          {label ? <span className="data-toolbar-select-label">{label}</span> : null}
-          <span className="data-toolbar-select-value" title={selectedText}>
-            {selectedText}
-          </span>
-        </span>
-        <ChevronDown
-          size={15}
-          className={`data-toolbar-select-chevron ${open ? "is-open" : ""}`}
-          aria-hidden="true"
-        />
-      </button>
-
-      {open && (
-        <div className="data-toolbar-dropdown" role="listbox" tabIndex={-1}>
-          {normalizedOptions.map((opt) => {
-            const isSelected = String(opt.id) === String(value);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                className={`data-toolbar-dropdown-item ${isSelected ? "is-selected" : ""}`}
-                onClick={() => handleSelect(opt.id)}
-              >
-                <span className="data-toolbar-dropdown-text">{opt.text}</span>
-                {isSelected ? (
-                  <Check size={14} className="data-toolbar-dropdown-check" aria-hidden="true" />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Pagination({ page, pageCount, total, pageSize, start, onPage, itemLabel = "items" }) {
+function Pagination({ page, pageCount, total, pageSize, start, onPage, itemLabel = "" }) {
+  const { t, lang, formatNumber } = useI18n();
+  const displayLabel = lang === "en" ? itemLabel : "";
   if (pageCount <= 1) {
     return total ? (
       <nav className="pagination-bar" aria-label="Pagination">
         <p className="pagination-summary">
-          Showing all {total} {itemLabel}
+          {t("common.showingAll", { total: formatNumber(total), label: displayLabel })}
         </p>
       </nav>
     ) : null;
@@ -918,7 +870,12 @@ function Pagination({ page, pageCount, total, pageSize, start, onPage, itemLabel
   return (
     <nav className="pagination-bar" aria-label="Pagination">
       <p className="pagination-summary">
-        Showing {from}–{to} of {total} {itemLabel}
+        {t("common.showingRange", {
+          from: formatNumber(from),
+          to: formatNumber(to),
+          total: formatNumber(total),
+        })}
+        {displayLabel ? ` ${displayLabel}` : ""}
       </p>
       <div className="pagination-controls">
         <button
@@ -926,7 +883,7 @@ function Pagination({ page, pageCount, total, pageSize, start, onPage, itemLabel
           className="pagination-btn"
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
-          aria-label="Previous page"
+          aria-label={t("common.prev")}
         >
           <ChevronLeft size={15} />
         </button>
@@ -943,7 +900,7 @@ function Pagination({ page, pageCount, total, pageSize, start, onPage, itemLabel
               aria-current={item === page ? "page" : undefined}
               onClick={() => onPage(item)}
             >
-              {item}
+              {formatNumber(item)}
             </button>
           ),
         )}
@@ -952,7 +909,7 @@ function Pagination({ page, pageCount, total, pageSize, start, onPage, itemLabel
           className="pagination-btn"
           disabled={page >= pageCount}
           onClick={() => onPage(page + 1)}
-          aria-label="Next page"
+          aria-label={t("common.next")}
         >
           <ChevronRight size={15} />
         </button>
@@ -988,6 +945,7 @@ function PasswordInput({ value, onChange, id, ...props }) {
   );
 }
 function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState("login"),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
@@ -999,9 +957,9 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
     if (busy) return;
     setLocalError("");
     if (register && password.length < 8)
-      return setLocalError("Use a password with at least 8 characters.");
+      return setLocalError(t("auth.passwordMinError"));
     if (register && password !== confirm)
-      return setLocalError("Passwords do not match.");
+      return setLocalError(t("auth.passwordMismatchError"));
     (register ? onRegister : onLogin)({ email, password });
   };
   return (
@@ -1016,23 +974,21 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
           </span>
         </div>
         <span className="eyebrow">
-          <ShieldCheck size={14} /> DIGITAL WARRANTY, SIMPLIFIED
+          <ShieldCheck size={14} /> {t("auth.eyebrow")}
         </span>
         <h1>
           {scan ? (
-            "Activate your product warranty."
+            t("auth.headlineScan")
           ) : (
             <>
-              Every warranty.
+              {t("auth.headlineStart")}
               <br />
-              <i>Always in hand.</i>
+              <i>{t("auth.headlineItalic")}</i>
             </>
           )}
         </h1>
         <p>
-          {scan
-            ? "Sign in with the WarQ account that generated this QR code to view or activate it."
-            : "WarQ turns every product sticker into a secure digital warranty record."}
+          {scan ? t("auth.subtextScan") : t("auth.subtext")}
         </p>
         <form className="auth-form" onSubmit={submit}>
           <div className="auth-mode">
@@ -1041,18 +997,18 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
               className={!register ? "active" : ""}
               onClick={() => setMode("login")}
             >
-              Sign in
+              {t("auth.signIn")}
             </button>
             <button
               type="button"
               className={register ? "active" : ""}
               onClick={() => setMode("register")}
             >
-              Create account
+              {t("auth.createAccount")}
             </button>
           </div>
           <label>
-            Email
+            {t("auth.email")}
             <input
               required
               type="email"
@@ -1061,7 +1017,7 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
             />
           </label>
           <label>
-            Password
+            {t("auth.password")}
             <PasswordInput
               required
               autoComplete={register ? "new-password" : "current-password"}
@@ -1072,7 +1028,7 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
           </label>
           {register && (
             <label>
-              Confirm password
+              {t("auth.confirmPassword")}
               <PasswordInput
                 required
                 autoComplete="new-password"
@@ -1090,7 +1046,7 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
           >
             {busy ? null : <KeyRound size={18} />}
             <span className="auth-submit-label">
-              {register ? "Sign Up" : "Sign In"}
+              {register ? t("auth.signUpBtn") : t("auth.signInBtn")}
             </span>
           </LoadingButton>
           <div className="auth-links">
@@ -1100,17 +1056,17 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
               onClick={() =>
                 email
                   ? onForgot(email)
-                  : setLocalError("Enter your email first.")
+                  : setLocalError(t("auth.enterEmailFirst"))
               }
             >
-              Forgot password?
+              {t("auth.forgotPassword")}
             </button>
             <button
               type="button"
               className="text-button"
               onClick={() => setMode(register ? "login" : "register")}
             >
-              {register ? "Already registered?" : "New to WarQ?"}
+              {register ? t("auth.alreadyRegistered") : t("auth.newToWarq")}
             </button>
           </div>
         </form>
@@ -1132,7 +1088,7 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
           </p>
         )}
         <small className="auth-verify-hint">
-          New accounts must verify email before they can activate a QR code.
+          {t("auth.verifyHint")}
         </small>
       </section>
       <section className="landing-visual">
@@ -1140,40 +1096,41 @@ function Landing({ onLogin, onRegister, onForgot, busy, message, scan }) {
           <div className="fake-qr">
             <QrCode size={70} />
           </div>
-          <h3>Smart Warranty Card</h3>
-          <p>Scan to verify instantly</p>
+          <h3>{t("auth.smartWarrantyCard")}</h3>
+          <p>{t("auth.scanToVerify")}</p>
         </div>
       </section>
     </main>
   );
 }
 function Verify({ user, busy, message, onResend, onCheck, onLogout }) {
+  const { t } = useI18n();
   return (
     <main className="loading-screen">
       <section className="panel session-error">
         <div className="brand-mark">
           <ShieldCheck />
         </div>
-        <h1>Verify your email</h1>
+        <h1>{t("auth.verifyEmailTitle")}</h1>
         <p>
-          We sent a verification link to <strong>{user.email}</strong>.
+          {t("auth.verifyEmailSentTo")} <strong>{user.email}</strong>.
         </p>
         <p style={{ fontSize: '13px', margin: '4px 0 16px', color: '#64748b' }}>
-          Please check your inbox. If you do not see the email, please check your <strong>Spam</strong> or <strong>Junk</strong> folder.
+          {t("auth.verifySpamHint")}
         </p>
         <div className="session-error-actions">
           <button className="primary-button" onClick={onCheck} disabled={busy}>
-            <CheckCircle2 /> I verified my email
+            <CheckCircle2 /> {t("auth.iVerifiedBtn")}
           </button>
           <button
             className="secondary-button"
             onClick={onResend}
             disabled={busy}
           >
-            Resend email
+            {t("auth.resendEmailBtn")}
           </button>
           <button className="text-button" onClick={onLogout}>
-            Sign out
+            {t("auth.signOutBtn")}
           </button>
         </div>
         {message && (
@@ -1231,6 +1188,7 @@ function UserAccessBadge({ user, detailed = false }) {
 }
 
 function UserAccessStatusCard({ user, onSubscribe, onRequestAccess, accessRequest, busy }) {
+  const { t, formatDateWithDay, formatDuration } = useI18n();
   const isUnlimited = Boolean(user?.unlimitedAccess);
   const [liveExpired, setLiveExpired] = useState(false);
   const endsAt = user?.subscriptionEndsAt;
@@ -1246,11 +1204,11 @@ function UserAccessStatusCard({ user, onSubscribe, onRequestAccess, accessReques
   const isActive = activeAccess(user) && !liveExpired;
   const isExpired = !isUnlimited && endsAt && (new Date(endsAt).getTime() <= Date.now() || liveExpired);
 
-  let planTitle = "No Active Plan / Expired";
-  if (isUnlimited) planTitle = "Unlimited Access";
+  let planTitle = t("access.noPlanTitle");
+  if (isUnlimited) planTitle = t("access.unlimitedTitle");
   else if (user?.subscriptionPlanName) planTitle = user.subscriptionPlanName;
-  else if (user?.subscriptionStatus === "active") planTitle = "Active Subscription";
-  else if (user?.subscriptionStatus === "admin_granted") planTitle = "Admin Granted Free Access";
+  else if (user?.subscriptionStatus === "active") planTitle = t("access.activeTitle");
+  else if (user?.subscriptionStatus === "admin_granted") planTitle = t("access.adminGrantedTitle");
 
   return (
     <article className={`panel user-access-card ${isActive ? "active-access" : "expired-access"}`}>
@@ -1260,68 +1218,68 @@ function UserAccessStatusCard({ user, onSubscribe, onRequestAccess, accessReques
             {isUnlimited || isActive ? <Crown size={22} /> : <AlertTriangle size={22} />}
           </span>
           <div>
-            <span className="eyebrow">YOUR WARQ SUBSCRIPTION &amp; ACCESS</span>
+            <span className="eyebrow">{t("access.eyebrow")}</span>
             <h2>{planTitle}</h2>
           </div>
         </div>
         <div className="access-status-indicator">
           {isActive ? (
             <span className="access-badge-live">
-              <span className="pulse-dot"></span> Active Access
+              <span className="pulse-dot"></span> {t("access.activeAccess")}
             </span>
           ) : isExpired ? (
             <span className="access-badge-expired">
-              <AlertCircle size={14} /> Access Expired
+              <AlertCircle size={14} /> {t("access.accessExpired")}
             </span>
           ) : (
-            <span className="access-badge-inactive">No Active Access</span>
+            <span className="access-badge-inactive">{t("access.noActiveAccess")}</span>
           )}
         </div>
       </div>
 
       <div className="access-details-grid">
         <div className="access-detail-item">
-          <span>Current Subscription Plan</span>
+          <span>{t("access.currentPlan")}</span>
           <strong>{planTitle}</strong>
         </div>
 
         <div className="access-detail-item">
-          <span>Free Access Granted</span>
+          <span>{t("access.freeGranted")}</span>
           <strong>
             {user?.grantedFreeAccessDuration
-              ? formatDurationObject(user.grantedFreeAccessDuration)
+              ? formatDuration(user.grantedFreeAccessDuration)
               : user?.accessDuration
-                ? formatDurationObject(user.accessDuration)
-                : "None (Paid / Inactive)"}
+                ? formatDuration(user.accessDuration)
+                : t("access.nonePaidInactive")}
           </strong>
         </div>
 
         <div className="access-detail-item">
-          <span>Access Granted Date &amp; Time</span>
-          <strong>{user?.accessStartAt ? dateTimeWithDay(user.accessStartAt) : "—"}</strong>
+          <span>{t("access.grantedAt")}</span>
+          <strong>{user?.accessStartAt ? formatDateWithDay(user.accessStartAt) : "—"}</strong>
         </div>
 
         <div className="access-detail-item">
-          <span>Subscription Purchase Date</span>
-          <strong>{user?.subscriptionPurchasedAt ? dateTimeWithDay(user.subscriptionPurchasedAt) : "—"}</strong>
+          <span>{t("access.purchasedAt")}</span>
+          <strong>{user?.subscriptionPurchasedAt ? formatDateWithDay(user.subscriptionPurchasedAt) : "—"}</strong>
         </div>
 
         <div className="access-detail-item">
-          <span>Subscription Expiration</span>
+          <span>{t("access.expiration")}</span>
           <strong>
             {isUnlimited
-              ? "Unlimited (Never Expires)"
+              ? t("access.neverExpires")
               : user?.subscriptionEndsAt
-                ? dateTimeWithDay(user.subscriptionEndsAt)
-                : "Not Subscribed"}
+                ? formatDateWithDay(user.subscriptionEndsAt)
+                : t("access.notSubscribed")}
           </strong>
         </div>
 
         <div className="access-detail-item countdown-item">
-          <span>Remaining Access Time</span>
+          <span>{t("access.remainingTime")}</span>
           <div className="countdown-value-wrap">
             {isUnlimited ? (
-              <span className="pill success">Lifetime Unlimited</span>
+              <span className="pill success">{t("access.lifetimeUnlimited")}</span>
             ) : endsAt ? (
               <LiveAccessCountdown
                 endsAt={endsAt}
@@ -1337,14 +1295,12 @@ function UserAccessStatusCard({ user, onSubscribe, onRequestAccess, accessReques
       {!isActive && (
         <div className="access-action-footer">
           <div className="access-notice">
-            <p>
-              Your access period has expired. You can no longer generate, access, or share QR codes until you purchase a subscription or receive an administrator grant.
-            </p>
+            <p>{t("access.expiredNotice")}</p>
           </div>
           <div className="access-buttons">
             {onSubscribe && (
               <button type="button" className="primary-button" onClick={onSubscribe}>
-                <Crown size={16} /> Choose a Subscription Plan
+                <Crown size={16} /> {t("access.choosePlan")}
               </button>
             )}
             {onRequestAccess && (
@@ -1354,7 +1310,7 @@ function UserAccessStatusCard({ user, onSubscribe, onRequestAccess, accessReques
                 disabled={busy || accessRequest?.status === "pending"}
                 onClick={onRequestAccess}
               >
-                {accessRequest?.status === "pending" ? "Free Access Request Pending" : "Request Free Access"}
+                {accessRequest?.status === "pending" ? t("access.freeAccessPending") : t("access.requestFreeAccess")}
               </button>
             )}
           </div>
@@ -1362,9 +1318,9 @@ function UserAccessStatusCard({ user, onSubscribe, onRequestAccess, accessReques
             <div className={`access-request-note${accessRequest?.status ? ` is-${accessRequest.status}` : ""}`}>
               <Info size={15} />
               <p>
-                You can send a request to the admin for free access. If the admin approves your request, you will be able to use the service. If your request is rejected, you will not be able to access the service.
-                {accessRequest?.status === "pending" && " Your current request is awaiting admin review."}
-                {accessRequest?.status === "rejected" && " Your previous request was rejected — you can send a new one."}
+                {t("access.freeAccessHelp")}
+                {accessRequest?.status === "pending" && ` ${t("access.freeAccessPendingNote")}`}
+                {accessRequest?.status === "rejected" && ` ${t("access.freeAccessRejectedNote")}`}
               </p>
             </div>
           )}
@@ -1501,246 +1457,8 @@ function Subscription({ user, accessRequest, onPay, onRequestAccess, busy }) {
   );
 }
 
-function Dashboard({ data, navigate, onOpenProduct, reportRange, onReportRangeChange, onOpenReport, onReturnSale }) {
-  const { stats = {}, products = [], sales = [], qrs = [], accessRequests = [] } = data;
-  const currentRange = reportRange || defaultRange();
-  const periodReport = useMemo(
-    () => buildReport(sales, qrs, currentRange),
-    [sales, qrs, currentRange],
-  );
-
-  const userHasAccess = activeAccess(data.user);
-  const displaySales = periodReport.activitySales.length ? periodReport.activitySales.slice(0, 5) : sales.slice(0, 5);
-
-  const [catalogQuery, setCatalogQuery] = useState("");
-  const [catalogSort, setCatalogSort] = useState("revenue");
-  const debouncedCatalogQuery = useDebouncedValue(catalogQuery);
-  const catalogFiltered = useMemo(() => {
-    const q = debouncedCatalogQuery.trim().toLowerCase();
-    let list = products;
-    if (q) {
-      list = list.filter((product) =>
-        [product.productName, product.brandName, product.productModel]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(q)),
-      );
-    }
-    const revenueOf = (item) => Number(item.revenue || 0);
-    const soldOf = (item) => Number(item.sold || 0);
-    const stockOf = (item) =>
-      Math.max(0, (Number(item.quantity) || 0) - (Number(item.sold) || 0));
-    const sorted = [...list];
-    if (catalogSort === "sold")
-      sorted.sort((a, b) => soldOf(b) - soldOf(a) || revenueOf(b) - revenueOf(a));
-    else if (catalogSort === "name")
-      sorted.sort((a, b) => String(a.productName || "").localeCompare(String(b.productName || "")));
-    else if (catalogSort === "nameDesc")
-      sorted.sort((a, b) => String(b.productName || "").localeCompare(String(a.productName || "")));
-    else if (catalogSort === "stock")
-      sorted.sort((a, b) => stockOf(b) - stockOf(a) || revenueOf(b) - revenueOf(a));
-    else if (catalogSort === "returns")
-      sorted.sort((a, b) => Number(b.returned || 0) - Number(a.returned || 0) || revenueOf(b) - revenueOf(a));
-    else sorted.sort((a, b) => revenueOf(b) - revenueOf(a));
-    return sorted;
-  }, [products, debouncedCatalogQuery, catalogSort]);
-  const catalog = usePagedList(catalogFiltered, CATALOG_PAGE_SIZE);
-
-  return (
-    <section className="page dashboard-page">
-      {/* 1. Greeting & User Header */}
-      <div className="greeting">
-        <div>
-          <span className="eyebrow">BUSINESS OVERVIEW &amp; ANALYTICS</span>
-          <h1>Hello, {data.user?.name?.split(" ")[0] || data.user?.shopName || "there"}</h1>
-          {userHasAccess ? (
-            <p>
-              {data.user?.unlimitedAccess
-                ? "Unlimited QR generation and tracking is active"
-                : `Active subscription ends ${dateTime(data.user?.subscriptionEndsAt)}`}
-            </p>
-          ) : null}
-        </div>
-        <div className="greeting-actions">
-          <button className="chat-shortcut-button" onClick={() => navigate("chat")} title="Chat Board — AI assistant & admin support">
-            <MessageCircle size={17} />
-            <span>Chat Board</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Access / Subscription Banner — only the subscription CTA lives
-          here; free-access requests are handled on the Request QR page. */}
-      <UserAccessStatusCard
-        user={data.user}
-        onSubscribe={() => navigate("subscription")}
-        accessRequest={accessRequests?.[0]}
-      />
-
-      {/* 3. Date Filtering Toolbar */}
-      <PeriodToolbar
-        range={currentRange}
-        onChange={onReportRangeChange}
-        onOpenReport={onOpenReport}
-      />
-
-      {/* 4. Compact Period Analytics (full breakdown lives in the Report page) */}
-      <AnalyticsPanels report={periodReport} compact />
-
-      {/* 5. Period Sales & Activations Activity Feed */}
-      <article className="panel recent-sales">
-        <div className="panel-heading">
-          <div>
-            <p>PERIOD ACTIVITY FEED</p>
-            <h2>Sales &amp; activations ({periodReport.label})</h2>
-          </div>
-          <button className="text-button" onClick={() => navigate("sales")}>
-            View all sales history →
-          </button>
-        </div>
-        {displaySales.length ? (
-          <div className="activity-feed-list">
-            {displaySales.map((sale) => (
-              <SaleRow key={sale.id} sale={sale} onReturnSale={onReturnSale} />
-            ))}
-          </div>
-        ) : (
-          <Empty
-            Icon={ShoppingBag}
-            title="No sales in this period"
-            text="Sales recorded during this period will appear here."
-          />
-        )}
-      </article>
-
-      {/* 6. Product Catalog & Inventory Details */}
-      <article className="panel product-list">
-        <div className="panel-heading">
-          <div>
-            <p>PRODUCT CATALOG</p>
-            <h2>Generated products &amp; stock overview</h2>
-            <small className="panel-heading-count">
-              {products.length} product{products.length === 1 ? "" : "s"} total
-              {catalogFiltered.length !== products.length
-                ? ` · ${catalogFiltered.length} matching`
-                : ""}
-            </small>
-          </div>
-          <button className="text-button" onClick={() => navigate("qrs")}>
-            Manage QR inventory →
-          </button>
-        </div>
-        {products.length ? (
-          <>
-            <div className="data-toolbar">
-              <DataSearchInput
-                value={catalogQuery}
-                onChange={setCatalogQuery}
-                placeholder="Search products or brands"
-                label="Search product catalog"
-              />
-              <DataToolbarSelect
-                label="Sort"
-                value={catalogSort}
-                onChange={setCatalogSort}
-                options={[
-                  ["revenue", "Top revenue"],
-                  ["sold", "Most sold"],
-                  ["stock", "Most stock left"],
-                  ["name", "Name A → Z"],
-                  ["nameDesc", "Name Z → A"],
-                  ["returns", "Most returned"],
-                ]}
-              />
-            </div>
-            {catalog.slice.length ? (
-              <>
-                <div className="catalog-grid">
-                  {catalog.slice.map((product) => {
-                    const total = Math.max(0, Number(product.quantity) || 0);
-                    const sold = Math.max(0, Number(product.sold) || 0);
-                    const stockLeft = Math.max(0, total - sold);
-                    const stockPct = total ? Math.min(100, Math.round((sold / total) * 100)) : 0;
-                    return (
-                      <button
-                        className="product-card"
-                        key={product.id}
-                        onClick={() => onOpenProduct(product)}
-                      >
-                        <span className="product-card-top">
-                          <span className="product-card-avatar" aria-hidden="true">
-                            {String(product.productName || "P").trim().charAt(0).toUpperCase() || "P"}
-                          </span>
-                          <span className="product-card-id">
-                            <strong className="product-card-name" title={product.productName}>{product.productName}</strong>
-                            <small className="product-card-brand">
-                              {[product.brandName, product.productModel].filter(Boolean).join(" · ") || "Standard Model"}
-                            </small>
-                          </span>
-                          <span className="product-card-price">
-                            {product.defaultPrice != null ? (
-                              <small className="product-card-price-label">Price: BDT {money(product.defaultPrice)}</small>
-                            ) : (
-                              <small className="product-card-price-label">Revenue</small>
-                            )}
-                            <strong className="product-card-revenue">BDT {money(product.revenue)}</strong>
-                          </span>
-                        </span>
-                        <span className="product-card-divider" aria-hidden="true" />
-                        <span className="product-card-foot">
-                          <span className="product-card-stock">
-                            <strong>{sold}</strong>
-                            <span className="product-card-stock-total">/ {total} sold</span>
-                          </span>
-                          <span className={`stock-badge ${stockLeft === 0 ? "out" : stockLeft <= 5 ? "low" : "ok"}`}>
-                            {stockLeft === 0 ? "Out of stock" : `${stockLeft} in stock`}
-                          </span>
-                          {product.returned ? (
-                            <span className="pill warning">{product.returned} returned</span>
-                          ) : null}
-                          {product.warrantyDuration ? (
-                            <span className="product-card-warranty-pill" title="Warranty Duration">
-                              <ShieldCheck size={11} /> {warrantyText(product.warrantyDuration)}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="product-card-bar" aria-hidden="true">
-                          <span className={stockPct >= 100 ? "full" : ""} style={{ width: `${stockPct}%` }} />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <Pagination
-                  page={catalog.page}
-                  pageCount={catalog.pageCount}
-                  total={catalog.total}
-                  pageSize={CATALOG_PAGE_SIZE}
-                  start={catalog.start}
-                  onPage={catalog.setPage}
-                  itemLabel="products"
-                />
-              </>
-            ) : (
-              <Empty
-                Icon={Search}
-                title="No matching products"
-                text="Try a different product or brand name."
-              />
-            )}
-          </>
-        ) : (
-          <Empty
-            Icon={ShoppingBag}
-            title="No products yet"
-            text="Generate QR codes to add products to your catalog."
-          />
-        )}
-      </article>
-    </section>
-  );
-}
-
 function ReturnSaleControls({ sale, onReturnSale, compact = false, actionClass }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1762,36 +1480,37 @@ function ReturnSaleControls({ sale, onReturnSale, compact = false, actionClass }
     return (
       <div className={`return-sale-actions no-print${compact ? " return-sale-inline" : ""}`}>
         <button type="button" className={actionClass || "small-action danger-action"} onClick={() => setOpen(true)}>
-          <RotateCcw size={12} /> Mark as Returned
+          <RotateCcw size={12} /> {t("sales.markReturned")}
         </button>
       </div>
     );
   }
   return (
     <form className={`return-sale-panel no-print${compact ? " return-sale-panel-inline" : ""}`} onSubmit={submit}>
-      <p>Mark this activated product as returned? It will be removed from sales, revenue, and profit, and its warranty will be voided. This QR cannot be sold again.</p>
+      <p>{t("sales.returnConfirmMsg")}</p>
       <label>
-        Return reason (optional)
+        {t("sales.returnReasonLabel")}
         <input
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Damaged, wrong item, customer request…"
+          placeholder={t("sales.returnPlaceholder")}
           maxLength={1000}
         />
       </label>
       <div className="return-sale-buttons">
         <button type="button" className="secondary-button" disabled={busy} onClick={() => setOpen(false)}>
-          Cancel
+          {t("common.cancel")}
         </button>
         <button type="submit" className="primary-button" disabled={busy}>
-          {busy ? "Returning…" : "Confirm return"}
+          {busy ? t("sales.returning") : t("sales.confirmReturn")}
         </button>
       </div>
     </form>
   );
 }
 
-function saleStatusPill(sale) {
+function saleStatusPill(sale, t = null) {
+  const tr = t || ((k) => k);
   const isReturnedSale = sale.status === "returned";
   const isActivated = !isReturnedSale && (sale.status === "activated" || Boolean(sale.activatedAt));
   const isExpired = isActivated && sale.warrantyExpiresAt && new Date(sale.warrantyExpiresAt).getTime() <= Date.now();
@@ -1799,34 +1518,49 @@ function saleStatusPill(sale) {
   if (isReturnedSale) {
     return (
       <span className="pill danger">
-        <RotateCcw size={12} /> Returned · Warranty Voided
+        <RotateCcw size={12} /> {t ? tr("sales.warrantyVoidedPill") : "Returned · Warranty Voided"}
       </span>
     );
   }
   if (!isActivated) {
     return (
       <span className="pill warning">
-        <Clock size={12} /> Awaiting Activation
+        <Clock size={12} /> {t ? tr("sales.awaitingActivationPill") : "Awaiting Activation"}
       </span>
     );
   }
-  if (!hasWarranty) return <span className="pill neutral">No Warranty</span>;
+  if (!hasWarranty) return <span className="pill neutral">{t ? tr("common.noWarranty") : "No Warranty"}</span>;
   return isExpired ? (
     <span className="pill danger">
-      <AlertTriangle size={12} /> Warranty Expired
+      <AlertTriangle size={12} /> {t ? tr("sales.warrantyExpiredPill") : "Warranty Expired"}
     </span>
   ) : (
     <span className="pill success">
-      <CheckCircle2 size={12} /> Active Warranty
+      <CheckCircle2 size={12} /> {t ? tr("sales.activeWarrantyPill") : "Active Warranty"}
     </span>
   );
 }
 
-function SaleRow({ sale, onReturnSale }) {
+function Highlighted({ text, query, className }) {
+  const segments = highlightSegments(text, query);
+  return (
+    <span className={className}>
+      {segments.map((segment, index) =>
+        segment.match ? (
+          <mark className="search-hit" key={index}>{segment.text}</mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        ),
+      )}
+    </span>
+  );
+}
+
+function SaleRow({ sale, onReturnSale, query = "" }) {
+  const { t, formatMoney, formatDateWithDay, formatDuration } = useI18n();
   const [copied, setCopied] = useState(false);
   const isReturnedSale = sale.status === "returned";
   const isActivated = !isReturnedSale && (sale.status === "activated" || Boolean(sale.activatedAt));
-  const isExpired = isActivated && sale.warrantyExpiresAt && new Date(sale.warrantyExpiresAt).getTime() <= Date.now();
   const hasWarranty = Boolean(sale.warrantyDuration);
 
   const handleCopyCode = (e) => {
@@ -1840,15 +1574,15 @@ function SaleRow({ sale, onReturnSale }) {
   return (
     <div className="sale-card-enhanced">
       <div className="sale-card-top">
-        <div className="sale-qr-preview" title={`QR code: ${sale.code}`}>
+        <div className="sale-qr-preview" title={`${sale.code || ""}`}>
           <QrImage code={sale.code} size={76} />
-          <span>Product QR</span>
+          <span>{t("sales.productQr")}</span>
         </div>
         <div className="sale-title-wrap">
           <div className="sale-title-row">
-            <h3 className="sale-product-name">{sale.productName}</h3>
+            <h3 className="sale-product-name"><Highlighted text={sale.productName} query={query} /></h3>
             <span className="sale-price-badge">
-              BDT {money(sale.actualPrice ?? sale.defaultPrice)}
+              {formatMoney(sale.actualPrice ?? sale.defaultPrice)}
             </span>
           </div>
           <div className="sale-meta-subrow">
@@ -1856,22 +1590,23 @@ function SaleRow({ sale, onReturnSale }) {
               type="button"
               className={`sale-qr-id-copy-btn ${copied ? "is-copied" : ""}`}
               onClick={handleCopyCode}
-              title="Click to copy QR code"
+              title={t("sales.copyQrTitle")}
             >
               <span>{sale.code}</span>
               {copied ? <Check size={11} color="#059669" /> : <Copy size={11} />}
             </button>
             {sale.serial ? <span className="sale-serial-badge">#{sale.serial}</span> : null}
-            {saleStatusPill(sale)}
+            {saleStatusPill(sale, t)}
+            <CategoryBadge category={sale.category} />
             {sale.customerName && (
-              <span className="sale-customer-badge" title="Customer">
-                <UserRound size={12} /> {sale.customerName}
+              <span className="sale-customer-badge" title={t("sales.customerLabel")}>
+                <UserRound size={12} /> <Highlighted text={sale.customerName} query={query} />
                 {sale.customerPhone ? (
                   <a
                     href={`tel:${sale.customerPhone}`}
                     className="customer-phone-link"
                     onClick={(e) => e.stopPropagation()}
-                    title={`Call ${sale.customerPhone}`}
+                    title={`${sale.customerPhone}`}
                   >
                     · {sale.customerPhone}
                   </a>
@@ -1885,14 +1620,14 @@ function SaleRow({ sale, onReturnSale }) {
       <div className="sale-details-grid">
         {sale.customerName && (
           <div className="sale-detail-col sale-detail-customer">
-            <span className="detail-col-label">Customer Details</span>
+            <span className="detail-col-label">{t("sales.customerDetails")}</span>
             <strong className="detail-col-value">
-              {sale.customerName}
+              <Highlighted text={sale.customerName} query={query} />
               {sale.customerPhone ? (
                 <a
                   href={`tel:${sale.customerPhone}`}
                   className="customer-phone-link"
-                  title={`Call ${sale.customerPhone}`}
+                  title={`${sale.customerPhone}`}
                 >
                   {" "}({sale.customerPhone})
                 </a>
@@ -1902,52 +1637,52 @@ function SaleRow({ sale, onReturnSale }) {
         )}
 
         <div className="sale-detail-col">
-          <span className="detail-col-label">Sold Date &amp; Time</span>
-          <strong className="detail-col-value">{dateTimeWithDay(sale.saleDate || sale.soldAt)}</strong>
+          <span className="detail-col-label">{t("sales.soldAt")}</span>
+          <strong className="detail-col-value">{formatDateWithDay(sale.saleDate || sale.soldAt)}</strong>
         </div>
 
         <div className="sale-detail-col">
-          <span className="detail-col-label">Activation Status</span>
+          <span className="detail-col-label">{t("sales.activationStatus")}</span>
           <strong className="detail-col-value">
             {isReturnedSale ? (
               <span className="status-highlight pending">
-                <RotateCcw size={13} /> Returned
+                <RotateCcw size={13} /> {t("common.returned")}
               </span>
             ) : isActivated ? (
               <span className="status-highlight active">
-                <Check size={13} /> Activated
+                <Check size={13} /> {t("sales.activated")}
               </span>
             ) : (
               <span className="status-highlight pending">
-                <Clock size={13} /> Awaiting Activation
+                <Clock size={13} /> {t("sales.awaiting")}
               </span>
             )}
           </strong>
         </div>
 
         <div className="sale-detail-col">
-          <span className="detail-col-label">Activation Date &amp; Time</span>
+          <span className="detail-col-label">{t("sales.activatedAt")}</span>
           <strong className="detail-col-value">
-            {sale.activatedAt ? dateTimeWithDay(sale.activatedAt) : "Not yet activated"}
+            {sale.activatedAt ? formatDateWithDay(sale.activatedAt) : t("sales.notActivatedYet")}
           </strong>
         </div>
 
         <div className="sale-detail-col">
-          <span className="detail-col-label">Warranty Duration</span>
-          <strong className="detail-col-value">{warrantyText(sale.warrantyDuration)}</strong>
+          <span className="detail-col-label">{t("sales.warrantyDuration")}</span>
+          <strong className="detail-col-value">{formatDuration(sale.warrantyDuration)}</strong>
         </div>
 
         <div className="sale-detail-col">
-          <span className="detail-col-label">Expiration Date &amp; Time</span>
+          <span className="detail-col-label">{t("sales.expirationAt")}</span>
           <strong className="detail-col-value">
             {hasWarranty
-              ? (sale.warrantyExpiresAt ? dateTimeWithDay(sale.warrantyExpiresAt) : "Starts on activation")
-              : "No Warranty"}
+              ? (sale.warrantyExpiresAt ? formatDateWithDay(sale.warrantyExpiresAt) : t("sales.startsOnActivation"))
+              : t("common.noWarranty")}
           </strong>
         </div>
 
         <div className="sale-detail-col countdown-detail-col">
-          <span className="detail-col-label">Remaining Warranty Time</span>
+          <span className="detail-col-label">{t("sales.remainingWarranty")}</span>
           <div className="detail-col-timer">
             <LiveWarrantyTimer
               expiresAt={sale.warrantyExpiresAt}
@@ -1958,9 +1693,9 @@ function SaleRow({ sale, onReturnSale }) {
         </div>
         {isReturnedSale && (
           <div className="sale-detail-col sale-detail-returned">
-            <span className="detail-col-label">Returned</span>
+            <span className="detail-col-label">{t("common.returned")}</span>
             <strong className="detail-col-value">
-              {dateTimeWithDay(sale.returnedAt)}
+              {formatDateWithDay(sale.returnedAt)}
               {sale.returnReason ? ` · ${sale.returnReason}` : ""}
             </strong>
           </div>
@@ -1970,567 +1705,810 @@ function SaleRow({ sale, onReturnSale }) {
     </div>
   );
 }
-function ProductDetail({ product, data, onClose }) {
-  const codes = data.qrs.filter(
-    (qr) => qrProductKey(qr) === product.id,
-  );
-  const sales = data.sales.filter(
-    (sale) => sale.productName === product.productName,
-  );
-  return (
-    <section className="page">
-      <div className="page-title row-title">
-        <div>
-          <span className="eyebrow">PRODUCT DETAILS</span>
-          <h1>{product.productName}</h1>
-          <p>
-            {product.quantity} QR codes · {product.sold} sold ·{" "}
-            {product.activated} activated
-          </p>
-        </div>
-        <button className="secondary-button" onClick={onClose}>
-          Back
-        </button>
-      </div>
-      <div className="stats-grid">
-        <Card
-          label="Revenue"
-          value={`BDT ${money(product.revenue)}`}
-          Icon={WalletCards}
-        />
-        <Card
-          label="Profit"
-          value={`BDT ${money(product.profit)}`}
-          Icon={CircleDollarSign}
-          color="purple"
-        />
-        <Card
-          label="Active warranties"
-          value={product.activeWarranties}
-          Icon={BadgeCheck}
-        />
-        <Card
-          label="No warranty"
-          value={product.noWarranty}
-          Icon={QrCode}
-          color="blue"
-        />
-      </div>
-      <article className="panel recent-sales">
-        <h2>QR codes</h2>
-        {codes.map((qr) => (
-          <div className="sale-row" key={qr.id}>
-            <div className="product-initial">#{qr.serial}</div>
-            <div className="sale-info">
-              <strong>{qr.code}</strong>
-              <span>
-                {qr.status} · {warrantyText(qr.warrantyDuration)}
-              </span>
-            </div>
-            <Lifetime qr={qr} />
-          </div>
-        ))}
-      </article>
-      <article className="panel recent-sales">
-        <h2>Sale history</h2>
-        {sales.length ? (
-          sales.map((sale) => <SaleRow key={sale.id} sale={sale} />)
-        ) : (
-          <Empty
-            Icon={ShoppingBag}
-            title="No sales"
-            text="Sales will appear when codes are sold."
-          />
-        )}
-      </article>
-    </section>
-  );
+function productQrStatus(unit, t) {
+  if (isReturnedUnit(unit)) return { key: "returned", label: t("product.statusReturned"), cls: "returned" };
+  if (isActivatedUnit(unit)) return { key: "activated", label: t("product.statusActivated"), cls: "activated" };
+  if (isSoldUnit(unit)) return { key: "sold", label: t("product.statusSold"), cls: "sold" };
+  return { key: "in-stock", label: t("product.statusInStock"), cls: "in-stock" };
 }
-function resolveUnitProductId(...sources) {
-  for (const source of sources) {
-    if (!source) continue;
-    if (source.productId) return String(source.productId);
-    const composite = String(source.id || "");
-    if (composite.includes(":")) {
-      const candidate = composite.slice(composite.indexOf(":") + 1).trim();
-      if (candidate && candidate !== String(source.productName || "")) return candidate;
+
+function productSaleStatusKey(sale) {
+  const state = warrantyStateOf(sale);
+  if (state === "voided") return "returned";
+  if (state === "active") return "active";
+  if (state === "pending_activation") return "awaiting";
+  if (state === "expired") return "expired";
+  return "no_warranty";
+}
+
+function productMatchesQrStatus(unit, filter, t) {
+  if (filter === "all") return true;
+  const meta = productQrStatus(unit, t);
+  if (filter === "in-stock") return meta.key === "in-stock";
+  if (filter === "sold") return meta.key === "sold" || meta.key === "activated";
+  if (filter === "active") return warrantyStateOf(unit) === "active";
+  if (filter === "returned") return meta.key === "returned";
+  return true;
+}
+
+function normalizeSpecifications(input) {
+  let source = input;
+  if (typeof source === "string") {
+    const trimmed = source.trim();
+    if (!trimmed || trimmed === "{}") return [];
+    try {
+      source = JSON.parse(trimmed);
+    } catch {
+      return [];
     }
   }
-  return null;
+  if (!source || typeof source !== "object") return [];
+  return Object.entries(source)
+    .map(([label, value]) => [label, value == null ? "" : String(value).trim()])
+    .filter(([, value]) => value && value !== "{}" && value !== "[object Object]");
 }
 
-function EnrichedProductDetail({ product, data, focusQrCode, onClose, onPrintSheets, onPrintSingle, onDownloadQrs, onDownloadSingle, onReturnSale }) {
-  const codes = data.qrs.filter(
-    (qr) =>
-      String(qr.requestId) + ":" + (qr.productId || qr.productName) ===
-      product.id,
-  );
-  const sales = data.sales.filter(
-    (sale) =>
-      String(sale.requestId) + ":" + (sale.productId || sale.productName) ===
-      product.id,
-  );
-  const focusedQr =
-    (focusQrCode && codes.find((qr) => qr.code === focusQrCode)) ||
-    (focusQrCode && data.qrs.find((qr) => qr.code === focusQrCode)) ||
-    null;
-  const details = focusedQr || codes[0] || product;
-  const unitProductId = resolveUnitProductId(focusedQr, details, product, ...codes);
-  const uniqueCode =
-    focusedQr?.code ||
-    (codes.length === 1 ? codes[0]?.code : null) ||
-    null;
-  const uniqueCodeLabel =
-    uniqueCode ||
-    (codes.length > 1 ? `${codes.length} unique codes — see list below` : "Not recorded");
-  const orderedCodes = focusedQr
-    ? [focusedQr, ...codes.filter((qr) => qr.code !== focusedQr.code)]
-    : codes;
+function ProductAvatar({ src, name }) {
+  const [failed, setFailed] = useState(false);
+  const initial = String(name || "P").trim().charAt(0).toUpperCase() || "P";
+  if (src && !failed) {
+    return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+  }
+  return <span className="pd-thumb-initial" aria-hidden="true">{initial}</span>;
+}
 
-  // A QR unit counts as sold once it was activated / has a recorded price.
-  // Prefer the scanned unit so the sale price always reflects that specific QR;
-  // otherwise fall back to the first sold unit in this product so the details
-  // page never shows the original list price as the sold price.
-  const isSoldUnit = (unit) =>
-    unit != null &&
-    (unit.actualPrice != null ||
-      unit.status === "activated" ||
-      unit.status === "sold" ||
-      Boolean(unit.activatedAt) ||
-      Boolean(unit.soldAt));
-  const soldUnitForPrice =
-    focusedQr ||
-    codes.find(isSoldUnit) ||
-    null;
-  const showSalePrice = soldUnitForPrice != null && isSoldUnit(soldUnitForPrice);
-  const salePriceValue = soldUnitForPrice
-    ? soldUnitForPrice.actualPrice ?? soldUnitForPrice.defaultPrice
-    : null;
+function ProductDetailSkeleton({ lines = 5 }) {
+  return (
+    <div className="pd-skeleton" aria-hidden="true">
+      {Array.from({ length: lines }).map((_, index) => (
+        <div
+          key={index}
+          className={`pd-skeleton-line${index % 3 === 1 ? " medium" : index % 3 === 2 ? " short" : ""}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function EnrichedProductDetail({
+  product,
+  data,
+  focusQrCode,
+  onClose,
+  onPrintSheets,
+  onPrintSingle,
+  onDownloadQrs,
+  onDownloadSingle,
+  onReturnSale,
+  onOpenSales,
+  loadingWorkspace = false,
+  workspaceError = "",
+  onRetryWorkspace,
+}) {
+  const { t, formatMoney, formatNumber, formatDate, formatDuration, formatCategory } = useI18n();
 
   const [qrQuery, setQrQuery] = useState("");
   const [qrStatusFilter, setQrStatusFilter] = useState("all");
-  const [copiedCode, setCopiedCode] = useState("");
+  const [qrSort, setQrSort] = useState("serial");
   const [saleQuery, setSaleQuery] = useState("");
+  const [saleStatusFilter, setSaleStatusFilter] = useState("all");
+  const [saleSort, setSaleSort] = useState("newest");
+  const [saleRange, setSaleRange] = useState(() => allTimeRange());
+  const [copiedCode, setCopiedCode] = useState("");
+  const [showBreakdown, setShowBreakdown] = useState(false);
+  const [activeSection, setActiveSection] = useState("overview");
+
   const debouncedQrQuery = useDebouncedValue(qrQuery);
   const debouncedSaleQuery = useDebouncedValue(saleQuery);
+
+  const overviewRef = useRef(null);
+  const qrRef = useRef(null);
+  const salesRef = useRef(null);
+  const breakdownRef = useRef(null);
+
+  const rawQrs = data?.qrs || [];
+  const rawSales = data?.sales || [];
+
+  const units = useMemo(() => unitsForProduct(rawQrs, product.id), [rawQrs, product.id]);
+  const sales = useMemo(() => salesForProduct(rawSales, rawQrs, product.id), [rawSales, rawQrs, product.id]);
+  const metrics = useMemo(() => computeProductMetrics({ product, units, sales }), [product, units, sales]);
+  const breakdown = useMemo(() => salesProfitBreakdown(metrics), [metrics]);
+  const hasUnitData = units.length > 0 || sales.length > 0;
+
+  const focusedQr = useMemo(
+    () =>
+      focusQrCode
+        ? units.find((qr) => qr.code === focusQrCode) || rawQrs.find((qr) => qr.code === focusQrCode) || null
+        : null,
+    [focusQrCode, units, rawQrs],
+  );
+
+  const loadingData = loadingWorkspace && !hasUnitData;
+  const loadFailed = Boolean(workspaceError) && !hasUnitData;
+
+  const kpi = hasUnitData
+    ? metrics
+    : {
+        quantity: Number(product.quantity) || 0,
+        sold: Number(product.sold) || 0,
+        returned: Number(product.returned) || 0,
+        inStock: Number(
+          product.inStock != null
+            ? product.inStock
+            : Math.max(0, (Number(product.quantity) || 0) - (Number(product.sold) || 0) - (Number(product.returned) || 0)),
+        ),
+        activeWarranties: Number(product.activeWarranties) || 0,
+        noWarranty: Number(product.noWarranty) || 0,
+        revenue: Number(product.revenue) || 0,
+        profit: Number(product.profit) || 0,
+        netMargin: Number(product.revenue)
+          ? Math.round(((Number(product.profit) || 0) / Number(product.revenue)) * 10000) / 100
+          : 0,
+      };
+
+  const totalUnits = Math.max(0, Number(kpi.quantity) || 0);
+  const soldUnits = Math.max(0, Number(kpi.sold) || 0);
+  const returnedUnits = Math.max(0, Number(kpi.returned) || 0);
+  const inStockUnits = Math.max(0, Number(kpi.inStock) || 0);
+  const noWarrantyUnits = Math.max(0, Number(kpi.noWarranty) || 0);
+  const activeWarrantyUnits = Math.max(0, Number(kpi.activeWarranties) || 0);
+  const revenueValue = Number(kpi.revenue) || 0;
+  const profitValue = Number(kpi.profit) || 0;
+  const marginValue = Number(kpi.netMargin) || 0;
+  const soldPct = totalUnits ? Math.min(100, Math.round((soldUnits / totalUnits) * 100)) : 0;
+
+  const details = focusedQr || units[0] || product;
+  const productIdLabel = product.productId || details?.productId || product.id || "—";
+  const specifications = useMemo(() => normalizeSpecifications(details?.specifications || product.specifications), [details, product.specifications]);
+  const productWarrantyDuration = warrantyDurationOf(product) || (units[0] ? warrantyDurationOf(units[0]) : null);
+  const productWarrantyLabel = productWarrantyDuration ? formatDuration(productWarrantyDuration) : t("common.noWarranty");
+  const productImage = product.productImageUrl || details?.productImageUrl || "";
+
+  const qrStatusCounts = useMemo(() => {
+    const counts = { all: units.length, "in-stock": 0, sold: 0, active: 0, returned: 0 };
+    for (const unit of units) {
+      const meta = productQrStatus(unit, t);
+      if (meta.key === "in-stock") counts["in-stock"] += 1;
+      if (meta.key === "sold" || meta.key === "activated") counts.sold += 1;
+      if (meta.key === "returned") counts.returned += 1;
+      else if (warrantyStateOf(unit) === "active") counts.active += 1;
+    }
+    return counts;
+  }, [units, t]);
+
+  const filteredQrs = useMemo(() => {
+    const tokens = tokenize(debouncedQrQuery);
+    let list = units.filter((unit) => productMatchesQrStatus(unit, qrStatusFilter, t));
+    if (tokens.length) {
+      list = list.filter((unit) =>
+        matchesAllTokens(
+          `${buildHaystack([unit.code, unit.serial, unit.customerName])} ${buildPhoneHaystack([unit.customerPhone])}`.trim(),
+          tokens,
+        ),
+      );
+    }
+    const sorted = [...list];
+    if (qrSort === "newest") {
+      sorted.sort((a, b) => new Date(b.soldAt || b.activatedAt || 0) - new Date(a.soldAt || a.activatedAt || 0));
+    } else if (qrSort === "oldest") {
+      sorted.sort((a, b) => new Date(a.soldAt || a.activatedAt || 0) - new Date(b.soldAt || b.activatedAt || 0));
+    } else if (qrSort === "status") {
+      sorted.sort((a, b) => productQrStatus(a, t).label.localeCompare(productQrStatus(b, t).label));
+    } else {
+      sorted.sort((a, b) => (Number(a.serial) || 0) - (Number(b.serial) || 0) || String(a.code).localeCompare(String(b.code)));
+    }
+    return sorted;
+  }, [units, debouncedQrQuery, qrStatusFilter, qrSort, t]);
+
+  const pagedQrs = usePagedList(filteredQrs, 20);
+
+  const saleBounds = useMemo(() => rangeDateBounds(saleRange), [saleRange]);
+  const filteredSales = useMemo(() => {
+    const tokens = tokenize(debouncedSaleQuery);
+    const list = sales.filter((sale) => {
+      if (saleStatusFilter !== "all" && productSaleStatusKey(sale) !== saleStatusFilter) return false;
+      if (saleBounds.fromDate || saleBounds.toDate) {
+        const day = dateInputValue(sale.saleDate || sale.soldAt);
+        if (!day) return false;
+        if (saleBounds.fromDate && day < saleBounds.fromDate) return false;
+        if (saleBounds.toDate && day > saleBounds.toDate) return false;
+      }
+      if (tokens.length) {
+        const text = buildHaystack([sale.code, sale.serial, sale.productName, sale.customerName, sale.status, sale.returnReason]);
+        const phones = buildPhoneHaystack([sale.customerPhone]);
+        if (!matchesAllTokens(`${text} ${phones}`.trim(), tokens)) return false;
+      }
+      return true;
+    });
+    const sorted = [...list];
+    if (saleSort === "oldest") {
+      sorted.sort((a, b) => new Date(a.saleDate || a.soldAt || 0) - new Date(b.saleDate || b.soldAt || 0));
+    } else if (saleSort === "priceDesc") {
+      sorted.sort((a, b) => saleRevenueOf(b) - saleRevenueOf(a));
+    } else if (saleSort === "priceAsc") {
+      sorted.sort((a, b) => saleRevenueOf(a) - saleRevenueOf(b));
+    } else {
+      sorted.sort((a, b) => new Date(b.saleDate || b.soldAt || 0) - new Date(a.saleDate || a.soldAt || 0));
+    }
+    return sorted;
+  }, [sales, debouncedSaleQuery, saleStatusFilter, saleSort, saleBounds.fromDate, saleBounds.toDate]);
+
+  const pagedSales = usePagedList(filteredSales, 10);
+  const filteredSaleRevenue = useMemo(
+    () => filteredSales.reduce((sum, sale) => sum + (isReturnedUnit(sale) ? 0 : saleRevenueOf(sale)), 0),
+    [filteredSales],
+  );
+  const salesFiltered = Boolean(debouncedSaleQuery.trim() || saleStatusFilter !== "all" || saleRange.type !== "all");
 
   const copyQrCode = (code) => {
     if (!code) return;
     navigator.clipboard?.writeText(code);
     setCopiedCode(code);
-    setTimeout(() => setCopiedCode(""), 2000);
+    window.setTimeout(() => setCopiedCode(""), 2000);
   };
 
-  const unusedCount = useMemo(
-    () => codes.filter((qr) => !qr.soldAt && qr.status !== "returned" && qr.status !== "activated").length,
-    [codes],
-  );
-  const soldCount = useMemo(
-    () => codes.filter((qr) => qr.soldAt || qr.status === "sold" || qr.status === "activated").length,
-    [codes],
-  );
-  const activeCount = useMemo(
-    () => codes.filter((qr) => qr.warrantyExpiresAt && new Date(qr.warrantyExpiresAt).getTime() > Date.now()).length,
-    [codes],
-  );
-  const returnedCount = useMemo(
-    () => codes.filter((qr) => qr.status === "returned").length,
-    [codes],
-  );
+  const scrollToSection = (key) => {
+    const ref = key === "qr" ? qrRef : key === "sales" ? salesRef : overviewRef;
+    setActiveSection(key);
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
-  const filteredCodes = useMemo(() => {
-    const q = debouncedQrQuery.trim().toLowerCase();
-    let list = orderedCodes;
-    if (qrStatusFilter === "available") {
-      list = list.filter((qr) => !qr.soldAt && qr.status !== "returned" && qr.status !== "activated");
-    } else if (qrStatusFilter === "sold") {
-      list = list.filter((qr) => qr.soldAt || qr.status === "sold" || qr.status === "activated");
-    } else if (qrStatusFilter === "active") {
-      list = list.filter((qr) => qr.warrantyExpiresAt && new Date(qr.warrantyExpiresAt).getTime() > Date.now());
-    } else if (qrStatusFilter === "returned") {
-      list = list.filter((qr) => qr.status === "returned");
-    }
-    if (q) {
-      list = list.filter((qr) =>
-        [qr.code, String(qr.serial || ""), qr.customerName, qr.customerPhone]
-          .filter(Boolean)
-          .some((val) => String(val).toLowerCase().includes(q)),
-      );
-    }
-    return list;
-  }, [orderedCodes, debouncedQrQuery, qrStatusFilter]);
+  useEffect(() => {
+    if (!showBreakdown) return undefined;
+    const handleClick = (event) => {
+      if (breakdownRef.current && !breakdownRef.current.contains(event.target)) setShowBreakdown(false);
+    };
+    const handleKey = (event) => {
+      if (event.key === "Escape") setShowBreakdown(false);
+    };
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [showBreakdown]);
 
-  const pagedCodes = usePagedList(filteredCodes, 20);
-
-  const filteredSales = useMemo(() => {
-    const q = debouncedSaleQuery.trim().toLowerCase();
-    if (!q) return sales;
-    return sales.filter((sale) =>
-      [
-        sale.code,
-        String(sale.serial || ""),
-        sale.productName,
-        sale.customerName,
-        sale.customerPhone,
-        sale.status,
-        sale.returnReason,
-      ]
-        .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(q)),
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return undefined;
+    const targets = [
+      [overviewRef, "overview"],
+      [qrRef, "qr"],
+      [salesRef, "sales"],
+    ].filter(([ref]) => ref.current);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target?.dataset?.pdSection) setActiveSection(visible[0].target.dataset.pdSection);
+      },
+      { rootMargin: "-84px 0px -55% 0px", threshold: [0.01, 0.2, 0.5] },
     );
-  }, [sales, debouncedSaleQuery]);
+    targets.forEach(([ref]) => observer.observe(ref.current));
+    return () => observer.disconnect();
+  }, [product.id, units.length, sales.length]);
+
+  const defaultPrice = product.defaultPrice ?? details?.defaultPrice ?? null;
+  const unitCost = resolveUnitCost({ product, units });
+  const shopName = details?.shopName || product.shopName || "";
+  const shopAddress = details?.shopAddress || product.shopAddress || "";
+  const notes = details?.notes || product.notes || "";
+  const qrSortOptions = [
+    ["serial", "Serial"],
+    ["newest", t("product.sortNewest")],
+    ["oldest", t("product.sortOldest")],
+    ["status", t("product.qrStatus")],
+  ];
+  const saleSortOptions = [
+    ["newest", t("product.sortNewest")],
+    ["oldest", t("product.sortOldest")],
+    ["priceDesc", t("product.sortPriceHigh")],
+    ["priceAsc", t("product.sortPriceLow")],
+  ];
+  const saleStatusOptions = [
+    ["all", t("product.allStatuses")],
+    ["active", t("sales.activeWarranty")],
+    ["awaiting", t("sales.awaitingActivation")],
+    ["expired", t("sales.warrantyExpired")],
+    ["returned", t("sales.returnedOnly")],
+    ["no_warranty", t("sales.noWarranty")],
+  ];
+
+  const infoItem = (label, value, { wide = false, mono = false } = {}) => (
+    <div className={`pd-info-item${wide ? " wide" : ""}`} key={label}>
+      <span className="pd-info-label">{label}</span>
+      {value ? (
+        <span className={`pd-info-value${mono ? " mono" : ""}`}>{value}</span>
+      ) : (
+        <span className="pd-info-value is-empty">—</span>
+      )}
+    </div>
+  );
+
   return (
     <section className="page product-details-page">
-      <div className="page-title row-title">
-        <div>
-          <span className="eyebrow">PRODUCT DETAILS</span>
-          <h1>{product.productName}</h1>
-          <p>
-            {product.quantity} QR codes · {product.sold} sold ·{" "}
-            {product.activated} activated · {product.returned || 0} returned
-          </p>
+      <header className="pd-header">
+        <button type="button" className="pd-back" onClick={onClose}>
+          <ArrowLeft size={16} /> {t("product.back")}
+        </button>
+        <div className="pd-header-main">
+          <span className="pd-thumb">
+            <ProductAvatar src={productImage} name={product.productName} />
+          </span>
+          <div className="pd-header-info">
+            <h1 className="pd-title">{product.productName || t("product.infoName")}</h1>
+            <p className="pd-subtitle">
+              {[product.brandName, product.productModel].filter(Boolean).join(" · ") || categoryLabel(normalizeCategory(product.category))}
+            </p>
+            <div className="pd-badges">
+              <CategoryBadge category={product.category} showGroup />
+              <span className="pd-badge">
+                <ShieldCheck size={12} /> {productWarrantyLabel}
+              </span>
+              <span className="pd-badge">{productIdLabel}</span>
+            </div>
+          </div>
         </div>
-        <div className="product-details-toolbar">
-          {codes.length > 0 && (
+        <div className="pd-header-actions">
+          {units.length > 0 ? (
             <>
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => onPrintSheets ? onPrintSheets(codes, `WarQ Stickers - ${product.productName}`) : printStickerSheets(codes, `WarQ Stickers - ${product.productName}`)}
+                onClick={() =>
+                  onPrintSheets
+                    ? onPrintSheets(units, `WarQ Stickers - ${product.productName}`)
+                    : printStickerSheets(units, `WarQ Stickers - ${product.productName}`)
+                }
               >
-                <Printer size={15} /> Print stickers ({codes.length})
+                <Printer size={15} /> {t("product.printStickers")} ({formatNumber(units.length)})
               </button>
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => onDownloadQrs ? onDownloadQrs(codes, `WarQ_Stickers_${product.productName}`) : downloadAllQrs(codes, `WarQ_Stickers_${product.productName}`)}
+                onClick={() =>
+                  onDownloadQrs
+                    ? onDownloadQrs(units, `WarQ_Stickers_${product.productName}`)
+                    : downloadAllQrs(units, `WarQ_Stickers_${product.productName}`)
+                }
               >
-                <Download size={15} /> Download all ({codes.length})
+                <Download size={15} /> {t("product.downloadAll")} ({formatNumber(units.length)})
               </button>
             </>
-          )}
-          <button className="secondary-button" onClick={onClose}>
-            Back
-          </button>
+          ) : null}
         </div>
-      </div>
-      <div className="stats-grid">
-        <Card
-          label="Revenue"
-          value={"BDT " + money(product.revenue)}
-          Icon={WalletCards}
-        />
-        <Card
-          label="Profit"
-          value={"BDT " + money(product.profit)}
-          Icon={CircleDollarSign}
-          color="purple"
-        />
-        <Card
-          label="Active warranties"
-          value={product.activeWarranties}
-          Icon={BadgeCheck}
-        />
-        <Card
-          label="No warranty"
-          value={product.noWarranty}
-          Icon={QrCode}
-          color="blue"
-        />
-        <Card
-          label="Returned"
-          value={product.returned || 0}
-          Icon={RotateCcw}
-          color="orange"
-        />
-      </div>
-      <article className="panel product-details-card">
-        <div className="panel-heading">
-          <div>
-            <p>PRODUCT INFORMATION</p>
-            <h2>{focusedQr ? "Scanned unit and shop details" : "Product and shop details"}</h2>
-          </div>
-        </div>
-        <div className="product-details-grid">
-          <div>
-            <span>Unit ID / Product ID</span>
-            <strong>{unitProductId || "Not recorded"}</strong>
-          </div>
-          <div>
-            <span>Unique Code</span>
-            <strong className="code-font">{uniqueCodeLabel}</strong>
-          </div>
-          <div>
-            <span>Serial Number</span>
-            <strong>
-              {focusedQr
-                ? `#${focusedQr.serial}`
-                : details.serial != null && codes.length <= 1
-                  ? `#${details.serial}`
-                  : codes.length > 1
-                    ? "Multiple units"
-                    : "Not recorded"}
-            </strong>
-          </div>
-          <div>
-            <span>Product Name</span>
-            <strong>{details.productName || product.productName}</strong>
-          </div>
-          {(details.productModel || product.productModel) && (
-            <div>
-              <span>Product Model</span>
-              <strong>{details.productModel || product.productModel}</strong>
-            </div>
-          )}
-          {(details.brandName || product.brandName) && (
-            <div>
-              <span>Brand</span>
-              <strong>{details.brandName || product.brandName}</strong>
-            </div>
-          )}
-          <div>
-            <span>Shop</span>
-            <strong>{details.shopName || product.shopName || "Not recorded"}</strong>
-          </div>
-          <div>
-            <span>Shop address</span>
-            <strong>{details.shopAddress || product.shopAddress || "Not recorded"}</strong>
-          </div>
-          {focusedQr &&
-            (focusedQr.customerName ||
-              focusedQr.customerPhone ||
-              focusedQr.customerAddress ||
-              focusedQr.customerNotes) && (
-              <>
-                {focusedQr.customerName && (
-                  <div>
-                    <span>Customer Name</span>
-                    <strong>{focusedQr.customerName}</strong>
-                  </div>
-                )}
-                {focusedQr.customerPhone && (
-                  <div>
-                    <span>Customer Mobile</span>
-                    <strong>{focusedQr.customerPhone}</strong>
-                  </div>
-                )}
-                {focusedQr.customerAddress && (
-                  <div className="wide">
-                    <span>Customer Address</span>
-                    <strong>{focusedQr.customerAddress}</strong>
-                  </div>
-                )}
-                {focusedQr.customerNotes && (
-                  <div className="wide">
-                    <span>Customer Notes</span>
-                    <strong>{focusedQr.customerNotes}</strong>
-                  </div>
-                )}
-              </>
-            )}
-          <div>
-            <span>Product price</span>
-            <strong>
-              {details.defaultPrice == null && product.defaultPrice == null
-                ? "Not recorded"
-                : "BDT " + money(details.defaultPrice ?? product.defaultPrice)}
-            </strong>
-          </div>
-          {showSalePrice && salePriceValue != null && (
-            <div>
-              <span>Sale price</span>
-              <strong>BDT {money(salePriceValue)}</strong>
-            </div>
-          )}
-          <div>
-            <span>Unit cost</span>
-            <strong>
-              {details.costPrice == null && product.costPrice == null
-                ? "Not recorded"
-                : "BDT " + money(details.costPrice ?? product.costPrice)}
-            </strong>
-          </div>
-          <div>
-            <span>Warranty</span>
-            <strong>{warrantyText(details.warrantyDuration || product.warrantyDuration)}</strong>
-          </div>
-          {focusedQr && (
-            <div>
-              <span>Status</span>
-              <strong>{focusedQr.status === "returned" ? "Returned" : focusedQr.status}</strong>
-            </div>
-          )}
-          <div className="wide">
-            <span>Product notes</span>
-            <strong>{details.notes || product.notes || "No notes recorded"}</strong>
-          </div>
-        </div>
-      </article>
-      <article className="panel recent-sales product-qr-list">
-        <div className="panel-heading product-qr-list-heading">
-          <div>
-            <p>QR CODES</p>
-            <h2>{codes.length} total QR code{codes.length === 1 ? "" : "s"}</h2>
-          </div>
-        </div>
+      </header>
 
-        {codes.length > 0 && (
-          <div className="product-qr-toolbar">
-            <DataSearchInput
-              value={qrQuery}
-              onChange={setQrQuery}
-              placeholder="Search code, serial #, customer…"
-              label="Search QR codes"
-            />
-            <div className="filter-chips-row">
-              <button
-                type="button"
-                className={`filter-chip ${qrStatusFilter === "all" ? "active" : ""}`}
-                onClick={() => setQrStatusFilter("all")}
-              >
-                All ({codes.length})
-              </button>
-              <button
-                type="button"
-                className={`filter-chip ${qrStatusFilter === "available" ? "active" : ""}`}
-                onClick={() => setQrStatusFilter("available")}
-              >
-                In Stock ({unusedCount})
-              </button>
-              <button
-                type="button"
-                className={`filter-chip ${qrStatusFilter === "sold" ? "active" : ""}`}
-                onClick={() => setQrStatusFilter("sold")}
-              >
-                Sold ({soldCount})
-              </button>
-              <button
-                type="button"
-                className={`filter-chip ${qrStatusFilter === "active" ? "active" : ""}`}
-                onClick={() => setQrStatusFilter("active")}
-              >
-                Active Warranty ({activeCount})
-              </button>
-              {returnedCount > 0 && (
+      {loadFailed ? (
+        <article className="pd-card">
+          <Empty
+            Icon={AlertCircle}
+            title={t("product.loadError")}
+            text={workspaceError || t("product.loadErrorText")}
+            actionLabel={t("product.retry")}
+            onAction={onRetryWorkspace}
+          />
+        </article>
+      ) : (
+        <>
+          <nav className="pd-nav" aria-label={t("product.eyebrow")}>
+            <div className="pd-nav-inner">
+              {[
+                ["overview", t("product.navOverview"), Info],
+                ["qr", t("product.navQr"), QrCode],
+                ["sales", t("product.navSales"), Receipt],
+              ].map(([key, label, Icon]) => (
                 <button
+                  key={key}
                   type="button"
-                  className={`filter-chip ${qrStatusFilter === "returned" ? "active" : ""}`}
-                  onClick={() => setQrStatusFilter("returned")}
+                  className={`pd-nav-btn${activeSection === key ? " is-active" : ""}`}
+                  aria-current={activeSection === key ? "true" : undefined}
+                  onClick={() => scrollToSection(key)}
                 >
-                  Returned ({returnedCount})
+                  <Icon size={14} /> {label}
                 </button>
-              )}
+              ))}
             </div>
-          </div>
-        )}
+          </nav>
 
-        {pagedCodes.slice.length ? (
-          <>
-            <div className="product-qr-rows-container">
-              {pagedCodes.slice.map((qr) => (
-                <div
-                  className={`product-qr-row${focusedQr?.code === qr.code ? " is-focused" : ""}`}
-                  key={qr.id}
-                >
-                  <div className="product-initial">#{qr.serial}</div>
-                  <div className="sale-info product-qr-info">
-                    <div className="qr-code-copy-row">
-                      <strong className="product-qr-code">{qr.code}</strong>
-                      <button
-                        type="button"
-                        className="copy-btn-inline"
-                        onClick={() => copyQrCode(qr.code)}
-                        title="Copy QR code"
-                      >
-                        {copiedCode === qr.code ? <Check size={12} color="#059669" /> : <Copy size={12} />}
-                      </button>
-                    </div>
-                    <span>
-                      {qr.status} · {warrantyText(qr.warrantyDuration)}
-                    </span>
-                    {focusedQr?.code === qr.code && (
-                      <small className="scanned-qr-label">Scanned QR</small>
-                    )}
-                  </div>
-                  <div className="product-qr-meta">
-                    <Lifetime qr={qr} compact />
-                    <div className="product-qr-actions">
-                      <button
-                        type="button"
-                        className="small-action"
-                        onClick={() => onPrintSingle ? onPrintSingle(qr) : printSingleQr(qr)}
-                      >
-                        <Printer size={12} /> Print
-                      </button>
-                      <button
-                        type="button"
-                        className="small-action"
-                        onClick={() => onDownloadSingle ? onDownloadSingle(qr) : downloadQr(qr.code, qr.productName, qr.serial)}
-                      >
-                        <Download size={12} /> Download
-                      </button>
-                      <ReturnSaleControls
-                        compact
-                        sale={{ id: qr.saleId, code: qr.code, status: qr.status }}
-                        onReturnSale={onReturnSale}
+          <section className="pd-section" ref={overviewRef} data-pd-section="overview" aria-labelledby="pd-overview-title">
+            <h2 className="pd-section-title" id="pd-overview-title">{t("product.navOverview")}</h2>
+            <div className="pd-kpi-grid">
+              <article className="pd-kpi">
+                <div className="pd-kpi-head">
+                  <span className="pd-kpi-icon"><TrendingUp size={15} /></span>
+                  <span className="pd-kpi-label">{t("product.revenue")}</span>
+                </div>
+                <div className="pd-kpi-value">{formatMoney(revenueValue)}</div>
+              </article>
+              <article className="pd-kpi">
+                <div className="pd-kpi-head">
+                  <span className="pd-kpi-icon"><CircleDollarSign size={15} /></span>
+                  <span className="pd-kpi-label">{t("product.profit")}</span>
+                </div>
+                <div className={`pd-kpi-value${profitValue < 0 ? " is-negative" : ""}`}>{formatMoney(profitValue)}</div>
+                <div className="pd-kpi-note">
+                  <span className="pd-breakdown-wrap" ref={breakdownRef}>
+                    <button
+                      type="button"
+                      className="pd-profit-toggle"
+                      onClick={() => setShowBreakdown((value) => !value)}
+                      aria-expanded={showBreakdown}
+                    >
+                      <Percent size={12} /> {t("product.marginNote", { margin: formatNumber(marginValue, { maximumFractionDigits: 1 }) })}
+                    </button>
+                    {showBreakdown ? (
+                      <div className="pd-breakdown" role="dialog" aria-label={t("product.profitBreakdown")}>
+                        <p className="pd-breakdown-title">{t("product.profitBreakdown")}</p>
+                        <div className="pd-breakdown-row"><span>{t("product.bdRevenue")}</span><strong>{formatMoney(breakdown.revenue)}</strong></div>
+                        <div className="pd-breakdown-row"><span>{t("product.bdGoodsCost")}</span><strong>− {formatMoney(breakdown.goodsCost)}</strong></div>
+                        <div className="pd-breakdown-row"><span>{t("product.bdOperatingCost")}</span><strong>− {formatMoney(breakdown.operatingCost)}</strong></div>
+                        <div className="pd-breakdown-row is-total"><span>{t("product.bdNetProfit")}</span><strong>{formatMoney(breakdown.netProfit)}</strong></div>
+                        <div className="pd-breakdown-row is-muted"><span>{t("product.bdGrossProfit")}</span><strong>{formatMoney(breakdown.grossProfit)}</strong></div>
+                        <div className="pd-breakdown-row is-muted"><span>{t("product.bdNetMargin")}</span><strong>{formatNumber(breakdown.netMargin, { maximumFractionDigits: 1 })}%</strong></div>
+                        <div className="pd-breakdown-row is-muted"><span>{t("product.bdDiscounts")}</span><strong>− {formatMoney(breakdown.discounts)}</strong></div>
+                        <div className="pd-breakdown-row is-muted"><span>{t("product.bdRefunds")}</span><strong>− {formatMoney(breakdown.refunds)}</strong></div>
+                        <div className="pd-breakdown-row is-muted"><span>{t("product.bdUnitsSold")}</span><strong>{formatNumber(breakdown.unitsSold)}</strong></div>
+                        <div className="pd-breakdown-row is-muted"><span>{t("product.bdReturns")}</span><strong>{formatNumber(breakdown.returnsCount)}</strong></div>
+                        <p className="pd-breakdown-note">{t("product.bdNote")}</p>
+                      </div>
+                    ) : null}
+                  </span>
+                </div>
+              </article>
+              <article className="pd-kpi">
+                <div className="pd-kpi-head">
+                  <span className="pd-kpi-icon"><ShoppingBag size={15} /></span>
+                  <span className="pd-kpi-label">{t("product.sold")}</span>
+                </div>
+                <div className="pd-kpi-value">{formatNumber(soldUnits)}</div>
+              </article>
+              <article className="pd-kpi">
+                <div className="pd-kpi-head">
+                  <span className="pd-kpi-icon"><Boxes size={15} /></span>
+                  <span className="pd-kpi-label">{t("product.inStock")}</span>
+                </div>
+                <div className="pd-kpi-value">{formatNumber(inStockUnits)}</div>
+              </article>
+              <article className="pd-kpi">
+                <div className="pd-kpi-head">
+                  <span className="pd-kpi-icon"><BadgeCheck size={15} /></span>
+                  <span className="pd-kpi-label">{t("product.activeWarranties")}</span>
+                </div>
+                <div className="pd-kpi-value">{formatNumber(activeWarrantyUnits)}</div>
+              </article>
+              <article className="pd-kpi">
+                <div className="pd-kpi-head">
+                  <span className="pd-kpi-icon"><RotateCcw size={15} /></span>
+                  <span className="pd-kpi-label">{t("product.returned")}</span>
+                </div>
+                <div className="pd-kpi-value">{formatNumber(returnedUnits)}</div>
+              </article>
+              <article className="pd-kpi">
+                <div className="pd-kpi-head">
+                  <span className="pd-kpi-icon"><QrCode size={15} /></span>
+                  <span className="pd-kpi-label">{t("product.noWarranty")}</span>
+                </div>
+                <div className="pd-kpi-value">{formatNumber(noWarrantyUnits)}</div>
+              </article>
+            </div>
+
+            <article className="pd-stock">
+              <div className="pd-stock-head">
+                <strong>{t("product.stockTitle")}</strong>
+                <span>{t("product.stockSubtitle", { available: formatNumber(inStockUnits), total: formatNumber(totalUnits) })}</span>
+              </div>
+              <div className="pd-stock-bar" role="img" aria-label={t("product.stockSubtitle", { available: inStockUnits, total: totalUnits })}>
+                <span style={{ width: `${soldPct}%` }} />
+              </div>
+              <div className="pd-stock-legend">
+                <span className="pd-stock-item"><span className="pd-dot stock" aria-hidden="true" /> {t("product.stockLegendInStock")} <strong>{formatNumber(inStockUnits)}</strong></span>
+                <span className="pd-stock-item"><span className="pd-dot sold" aria-hidden="true" /> {t("product.stockLegendSold")} <strong>{formatNumber(soldUnits)}</strong></span>
+                <span className="pd-stock-item"><span className="pd-dot returned" aria-hidden="true" /> {t("product.stockLegendReturned")} <strong>{formatNumber(returnedUnits)}</strong></span>
+              </div>
+            </article>
+
+            <article className="pd-card">
+              <div className="pd-card-head">
+                <div>
+                  <span className="pd-section-title">{t("product.infoTitle")}</span>
+                  <h2>{product.productName || t("product.infoName")}</h2>
+                  <small>{t("product.infoSubtitle")}</small>
+                </div>
+              </div>
+              <div className="pd-info-grid">
+                {infoItem(t("product.infoProductId"), productIdLabel, { mono: true })}
+                {infoItem(t("product.infoName"), product.productName)}
+                {infoItem(t("product.infoBrand"), product.brandName)}
+                {infoItem(t("product.infoModel"), product.productModel)}
+                {infoItem(t("product.infoCategory"), formatCategory(normalizeCategory(product.category)))}
+                {infoItem(t("product.infoShop"), shopName)}
+                {infoItem(t("product.infoShopAddress"), shopAddress, { wide: true })}
+                {infoItem(t("product.infoPrice"), defaultPrice != null ? formatMoney(defaultPrice) : "")}
+                {infoItem(t("product.infoCost"), unitCost != null ? formatMoney(unitCost) : "")}
+                {infoItem(t("product.infoWarranty"), productWarrantyDuration ? productWarrantyLabel : "")}
+                {infoItem(t("product.infoNotes"), notes, { wide: true })}
+              </div>
+              {specifications.length ? (
+                <div className="pd-spec-list">
+                  {specifications.map(([label, value]) => (
+                    <span className="pd-spec" key={label}><b>{label}</b> {value}</span>
+                  ))}
+                </div>
+              ) : null}
+            </article>
+          </section>
+
+          <section className="pd-section" ref={qrRef} data-pd-section="qr" aria-labelledby="pd-qr-title">
+            <h2 className="pd-section-title" id="pd-qr-title">{t("product.qrTitle")}</h2>
+            <article className="pd-card">
+              <div className="pd-card-head">
+                <div>
+                  <h2>{product.productName || t("product.qrTitle")}</h2>
+                  <small>{t("product.qrSubtitle", { count: formatNumber(units.length) })}</small>
+                </div>
+              </div>
+
+              {units.length > 0 ? (
+                <>
+                  <div className="pd-toolbar">
+                    <SearchBar
+                      value={qrQuery}
+                      onChange={setQrQuery}
+                      placeholder={t("product.qrSearch")}
+                      label={t("product.qrTitle")}
+                      fieldClass=""
+                    />
+                    <div className="pd-toolbar-filters">
+                      {[
+                        ["all", `${t("common.all")} (${formatNumber(qrStatusCounts.all)})`],
+                        ["in-stock", `${t("product.statusInStock")} (${formatNumber(qrStatusCounts["in-stock"])})`],
+                        ["sold", `${t("product.sold")} (${formatNumber(qrStatusCounts.sold)})`],
+                        ["active", `${t("sales.activeWarranty")} (${formatNumber(qrStatusCounts.active)})`],
+                        ["returned", `${t("product.statusReturned")} (${formatNumber(qrStatusCounts.returned)})`],
+                      ].map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`pd-chip${qrStatusFilter === key ? " is-active" : ""}`}
+                          aria-pressed={qrStatusFilter === key}
+                          onClick={() => setQrStatusFilter(key)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                      <DataToolbarSelect
+                        label={t("product.sortLabel")}
+                        value={qrSort}
+                        onChange={setQrSort}
+                        options={qrSortOptions}
                       />
                     </div>
                   </div>
+
+                  {loadingData ? (
+                    <ProductDetailSkeleton lines={5} />
+                  ) : pagedQrs.slice.length ? (
+                    <>
+                      <div className="pd-qr-list" role="list">
+                        {pagedQrs.slice.map((qr) => {
+                          const status = productQrStatus(qr, t);
+                          const expiry = warrantyExpiryOf(qr);
+                          const soldDate = qr.soldAt || qr.activatedAt || qr.saleDate;
+                          return (
+                            <div
+                              className={`pd-qr-row${focusedQr?.code === qr.code ? " is-focused" : ""}`}
+                              key={qr.id || qr.code}
+                              role="listitem"
+                            >
+                              <span className="pd-qr-thumb">
+                                <QrImage code={qr.code} size={44} />
+                              </span>
+                              <span className="pd-qr-main">
+                                <span className="pd-qr-code-row">
+                                  <span className="pd-qr-code">{qr.code}</span>
+                                  <button
+                                    type="button"
+                                    className="pd-icon-btn"
+                                    onClick={() => copyQrCode(qr.code)}
+                                    title={t("product.qrCopy")}
+                                    aria-label={t("product.qrCopy")}
+                                  >
+                                    {copiedCode === qr.code ? <Check size={12} color="#0f9d76" /> : <Copy size={12} />}
+                                  </button>
+                                </span>
+                                <span className="pd-qr-sub">
+                                  {qr.serial ? `#${qr.serial}` : "—"} · {warrantyDurationOf(qr) ? formatDuration(warrantyDurationOf(qr)) : t("common.noWarranty")}
+                                </span>
+                                <span className={`pd-status-pill ${status.cls}`}>{status.label}</span>
+                              </span>
+                              <span className="pd-qr-customer">
+                                <strong>{qr.customerName || "—"}</strong>
+                                {qr.customerPhone ? (
+                                  <a href={`tel:${qr.customerPhone}`} onClick={(event) => event.stopPropagation()}>{qr.customerPhone}</a>
+                                ) : (
+                                  <span>—</span>
+                                )}
+                              </span>
+                              <span className="pd-qr-dates">
+                                <span><b>{t("product.qrSoldDate")}</b> {soldDate ? formatDate(soldDate) : "—"}</span>
+                                <span><b>{t("product.qrExpiry")}</b> {expiry ? formatDate(expiry) : "—"}</span>
+                              </span>
+                              <span className="pd-qr-actions">
+                                <button
+                                  type="button"
+                                  className="pd-icon-btn"
+                                  onClick={() => (onPrintSingle ? onPrintSingle(qr) : printSingleQr(qr))}
+                                  title={t("product.qrPrint")}
+                                  aria-label={t("product.qrPrint")}
+                                >
+                                  <Printer size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pd-icon-btn"
+                                  onClick={() => (onDownloadSingle ? onDownloadSingle(qr) : downloadQr(qr.code, qr.productName, qr.serial))}
+                                  title={t("product.qrDownload")}
+                                  aria-label={t("product.qrDownload")}
+                                >
+                                  <Download size={13} />
+                                </button>
+                                <ReturnSaleControls
+                                  compact
+                                  sale={{ id: qr.saleId, code: qr.code, status: qr.status }}
+                                  onReturnSale={onReturnSale}
+                                />
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <Pagination
+                        page={pagedQrs.page}
+                        pageCount={pagedQrs.pageCount}
+                        total={pagedQrs.total}
+                        pageSize={20}
+                        start={pagedQrs.start}
+                        onPage={pagedQrs.setPage}
+                        itemLabel={t("product.qrTitle")}
+                      />
+                    </>
+                  ) : (
+                    <Empty
+                      Icon={Search}
+                      title={t("product.qrNoMatch")}
+                      text={t("product.qrNoMatchText")}
+                    />
+                  )}
+                </>
+              ) : loadingData ? (
+                <ProductDetailSkeleton lines={4} />
+              ) : (
+                <Empty
+                  Icon={QrCode}
+                  title={t("product.qrEmpty")}
+                  text={t("product.qrEmptyText")}
+                />
+              )}
+            </article>
+          </section>
+
+          <section className="pd-section" ref={salesRef} data-pd-section="sales" aria-labelledby="pd-sales-title">
+            <h2 className="pd-section-title" id="pd-sales-title">{t("product.salesTitle")}</h2>
+            <article className="pd-card">
+              <div className="pd-card-head">
+                <div>
+                  <h2>{t("product.salesTitle")}</h2>
+                  <small>
+                    {t("product.salesSubtitle", {
+                      count: formatNumber(sales.length),
+                      revenue: formatMoney(metrics.revenue || Number(product.revenue) || 0),
+                    })}
+                  </small>
                 </div>
-              ))}
-            </div>
-            <Pagination
-              page={pagedCodes.page}
-              pageCount={pagedCodes.pageCount}
-              total={pagedCodes.total}
-              pageSize={20}
-              start={pagedCodes.start}
-              onPage={pagedCodes.setPage}
-              itemLabel="QR codes"
-            />
-          </>
-        ) : (
-          <Empty
-            Icon={QrCode}
-            title={codes.length ? "No matching QR codes" : "No QR codes"}
-            text={codes.length ? "Try a different search or filter." : "QR codes for this product will appear here."}
-          />
-        )}
-      </article>
-      <article className="panel recent-sales">
-        <div className="sale-history-heading">
-          <h2>Sale history</h2>
-          {sales.length > 0 && (
-            <DataSearchInput
-              value={saleQuery}
-              onChange={setSaleQuery}
-              placeholder="Search code, customer, phone..."
-              label="Search sale history"
-            />
-          )}
-        </div>
-        {sales.length ? (
-          filteredSales.length ? (
-            <div className="product-sale-history-scroll">
-              {filteredSales.map((sale) => <SaleRow key={sale.id} sale={sale} onReturnSale={onReturnSale} />)}
-            </div>
-          ) : (
-            <Empty
-              Icon={Search}
-              title="No matching sales"
-              text="Try a different search term."
-            />
-          )
-        ) : (
-          <Empty
-            Icon={ShoppingBag}
-            title="No sales"
-            text="Sales will appear when codes are sold."
-          />
-        )}
-      </article>
+                {onOpenSales ? (
+                  <button type="button" className="text-button" onClick={() => onOpenSales(product.productName)}>
+                    {t("product.salesOpen")} →
+                  </button>
+                ) : null}
+              </div>
+
+              {sales.length > 0 ? (
+                <>
+                  <div className="pd-toolbar">
+                    <SearchBar
+                      value={saleQuery}
+                      onChange={setSaleQuery}
+                      placeholder={t("product.salesSearch")}
+                      label={t("product.salesTitle")}
+                      fieldClass=""
+                    />
+                    <div className="pd-toolbar-filters">
+                      <DataToolbarSelect
+                        label={t("product.statusLabel")}
+                        value={saleStatusFilter}
+                        onChange={setSaleStatusFilter}
+                        options={saleStatusOptions}
+                      />
+                      <DateRangeFilter value={saleRange} onChange={setSaleRange} label={t("searchFilters.dateRange")} />
+                      <DataToolbarSelect
+                        label={t("product.sortLabel")}
+                        value={saleSort}
+                        onChange={setSaleSort}
+                        options={saleSortOptions}
+                      />
+                    </div>
+                  </div>
+                  {salesFiltered ? (
+                    <p className="pd-filtered-total" aria-live="polite">
+                      {t("product.showingFiltered", {
+                        count: formatNumber(filteredSales.length),
+                        revenue: formatMoney(filteredSaleRevenue),
+                      })}
+                    </p>
+                  ) : null}
+
+                  {loadingData ? (
+                    <ProductDetailSkeleton lines={5} />
+                  ) : filteredSales.length ? (
+                    <>
+                      <div className="pd-sale-list">
+                        {pagedSales.slice.map((sale) => (
+                          <div className="pd-sale-item" key={sale.id}>
+                            <SaleRow sale={sale} onReturnSale={onReturnSale} query={debouncedSaleQuery} />
+                          </div>
+                        ))}
+                      </div>
+                      <Pagination
+                        page={pagedSales.page}
+                        pageCount={pagedSales.pageCount}
+                        total={pagedSales.total}
+                        pageSize={10}
+                        start={pagedSales.start}
+                        onPage={pagedSales.setPage}
+                        itemLabel={t("product.salesTitle")}
+                      />
+                    </>
+                  ) : (
+                    <Empty
+                      Icon={Search}
+                      title={t("product.salesNoMatch")}
+                      text={t("product.salesNoMatchText")}
+                    />
+                  )}
+                </>
+              ) : loadingData ? (
+                <ProductDetailSkeleton lines={4} />
+              ) : (
+                <Empty
+                  Icon={ShoppingBag}
+                  title={t("product.salesEmpty")}
+                  text={t("product.salesEmptyText")}
+                />
+              )}
+            </article>
+          </section>
+        </>
+      )}
     </section>
   );
+}
+
+function readProductImageFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error("Choose an image file first."));
+    if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+      return reject(new Error("Upload a PNG, JPEG or WebP image."));
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      return reject(new Error("The image is too large. Choose an image under 6 MB."));
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("The image could not be read. Please try another file."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function RequestForm({ data, onCreate, busy }) {
@@ -2538,6 +2516,10 @@ function RequestForm({ data, onCreate, busy }) {
     productName: "",
     productModel: "",
     brandName: "",
+    category: "general_retail",
+    productDescription: "",
+    productImageDataUrl: "",
+    productImageUrl: "",
     quantity: 1,
     defaultPrice: "",
     costPrice: "",
@@ -2554,6 +2536,7 @@ function RequestForm({ data, onCreate, busy }) {
     [shopAddress, setShopAddress] = useState(data.user?.shopAddress || ""),
     [items, setItems] = useState([fresh()]);
   const [fulfillment, setFulfillment] = useState('digital');
+  const [imageError, setImageError] = useState("");
   const rate = data.pricing?.perStickerPrice || 50 / 300;
   const count = items.reduce(
     (sum, item) => sum + Math.max(0, Number(item.quantity || 0)),
@@ -2569,13 +2552,32 @@ function RequestForm({ data, onCreate, busy }) {
         i === index ? { ...item, ...updateValue } : item,
       ),
     );
+  const applyImageFile = async (index, file) => {
+    if (!file) return;
+    try {
+      const dataUrl = await readProductImageFile(file);
+      update(index, { productImageDataUrl: dataUrl, productImageUrl: "" });
+      setImageError("");
+    } catch (error) {
+      setImageError(error.message);
+    }
+  };
   const submit = async (event) => {
     event.preventDefault();
-    await onCreate({ shopName, shopAddress, products: items, fulfillment });
+    const first = items[0] || {};
+    await onCreate({
+      shopName,
+      shopAddress,
+      products: items,
+      fulfillment,
+      ...(first.productImageDataUrl ? { productImageDataUrl: first.productImageDataUrl } : {}),
+      ...(!first.productImageDataUrl && first.productImageUrl ? { productImageUrl: first.productImageUrl } : {}),
+    });
     setShopName("");
     setShopAddress("");
     setItems([fresh()]);
     setFulfillment('digital');
+    setImageError("");
   };
   return (
     <form className="panel request-form" onSubmit={submit}>
@@ -2637,6 +2639,89 @@ function RequestForm({ data, onCreate, busy }) {
               Company / brand name *
               <input required placeholder="e.g. Xiaomi" value={item.brandName} onChange={(e) => update(index, { brandName: e.target.value })} />
             </label>
+            <div className="wide category-picker">
+              <div className="category-picker-head">
+                <span className="preset-label">Product category</span>
+                <small>Used for reports, stock suggestions and the customer scan page.</small>
+              </div>
+              <CategoryPicker
+                value={item.category}
+                onChange={(category) => update(index, { category })}
+                description={item.productDescription || ""}
+                onDescriptionChange={(productDescription) => update(index, { productDescription })}
+              />
+            </div>
+            <div className="wide product-image-picker">
+              <div className="product-image-picker-head">
+                <span className="preset-label">
+                  Product image <span className="optional-badge">Optional</span>
+                </span>
+                <small>Shown as the folder thumbnail and on the customer scan page.</small>
+              </div>
+              {(item.productImageDataUrl || item.productImageUrl) ? (
+                <div className="product-image-card">
+                  <div className="product-image-card-media">
+                    <img src={item.productImageDataUrl || item.productImageUrl} alt={`${item.productName || "Product"} preview`} />
+                  </div>
+                  <div className="product-image-card-body">
+                    <div className="product-image-card-copy">
+                      <strong>Image selected</strong>
+                      <p>This photo stays linked to the product folder and every QR code inside it.</p>
+                    </div>
+                    <div className="product-image-card-actions">
+                      <label className="upload-action upload-action-primary">
+                        <RefreshCcw size={14} /> Replace photo
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          hidden
+                          onChange={async (event) => {
+                            await applyImageFile(index, event.target.files?.[0]);
+                            event.target.value = "";
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="upload-action upload-action-ghost"
+                        onClick={() => update(index, { productImageDataUrl: "", productImageUrl: "" })}
+                      >
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <label
+                  className="product-image-dropzone"
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={async (event) => {
+                    event.preventDefault();
+                    await applyImageFile(index, event.dataTransfer.files?.[0]);
+                  }}
+                >
+                  <span className="product-image-dropzone-icon"><ImagePlus size={24} /></span>
+                  <span className="product-image-dropzone-text">
+                    <strong>Upload a product photo</strong>
+                    <small>Drag and drop here, or browse. PNG, JPG or WebP up to 6 MB.</small>
+                  </span>
+                  <span className="upload-action upload-action-primary">Choose image</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    onChange={async (event) => {
+                      await applyImageFile(index, event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+              <small className="product-image-note">
+                No photo? WarQ tries to find the official product image automatically, then falls back to a neutral folder icon.
+              </small>
+              {imageError && <small className="field-error">{imageError}</small>}
+            </div>
             <label>
               QR quantity *
               <input
@@ -2749,24 +2834,58 @@ function RequestForm({ data, onCreate, busy }) {
     </form>
   );
 }
-function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQrs, onDelete, busy }) {
+function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQrs, onDelete, busy, loadingWorkspace = false }) {
+  const { t, formatMoney, formatNumber, formatDuration } = useI18n();
   const [open, setOpen] = useState(false);
   const [provider, setProvider] = useState('bkash');
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [requestQuery, setRequestQuery] = useState("");
+  const [requestStatus, setRequestStatus] = useState("all");
   const rate = data.pricing?.perStickerPrice || 50 / 300;
   const packSize = Math.max(1, Number(data.pricing?.stickerPackSize) || 300);
   const packPrice = Math.max(0, Number(data.pricing?.stickerPackPrice) || 0);
   const deliveryCharge = Math.max(0, Number(data.pricing?.deliveryCharge) || 0);
+  const requests = data.requests || [];
+  const requestStatusOptions = useMemo(() => {
+    const seen = new Set();
+    for (const item of requests) if (item.status) seen.add(String(item.status));
+    return [
+      ["all", t("sales.allStatuses")],
+      ...[...seen].sort().map((status) => [status, status]),
+    ];
+  }, [requests, t]);
+  const visibleRequests = useMemo(() => {
+    const tokens = tokenize(requestQuery);
+    return requests.filter((item) => {
+      if (requestStatus !== "all" && String(item.status) !== requestStatus) return false;
+      if (!tokens.length) return true;
+      const products = (item.products || []).map((product) => product.productName);
+      return matchesAllTokens(
+        buildHaystack([
+          item.id,
+          item.shopName,
+          item.shopAddress,
+          item.status,
+          item.paymentStatus,
+          item.deliveryStatus,
+          item.fulfillment,
+          products,
+        ]),
+        tokens,
+      );
+    });
+  }, [requests, requestQuery, requestStatus]);
+  const hasRequestFilters = Boolean(requestQuery.trim()) || requestStatus !== "all";
   return (
     <section className="page">
       <div className="page-title row-title">
         <div>
-          <span className="eyebrow">QR STICKER ORDERS</span>
-          <h1>Your requests</h1>
-          <p>QRs are generated automatically. Digital sheets are ready to print; physical orders include delivery tracking.</p>
+          <span className="eyebrow">{t("requests.eyebrow")}</span>
+          <h1>{t("requests.title")}</h1>
+          <p>{t("requests.subtitle")}</p>
         </div>
         <button className="primary-button" onClick={() => setOpen(!open)}>
-          <PackagePlus /> New request
+          <PackagePlus /> {t("requests.newRequest")}
         </button>
       </div>
       {open && (
@@ -2779,16 +2898,38 @@ function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQ
           busy={busy}
         />
       )}
+      {requests.length > 0 && (
+        <FilterBar className="request-toolbar">
+          <SearchBar
+            value={requestQuery}
+            onChange={setRequestQuery}
+            placeholder={t("requests.searchPlaceholder")}
+            label={t("common.search")}
+            resultsText={hasRequestFilters ? t("searchFilters.matchesCount", { count: formatNumber(visibleRequests.length) }) : ""}
+          />
+          <DataToolbarSelect
+            label={t("sales.statusLabel")}
+            value={requestStatus}
+            onChange={setRequestStatus}
+            options={requestStatusOptions}
+          />
+        </FilterBar>
+      )}
       <div className="request-list">
-        {data.requests.length ? (
-          data.requests.map((item) => (
+        {loadingWorkspace && !requests.length ? (
+          <article className="panel" style={{ padding: "28px", textAlign: "center" }}>
+            <LoaderCircle className="spin" size={24} style={{ color: "#0f766e" }} />
+            <p style={{ margin: "10px 0 0", color: "#64748b" }}>{t("common.loadingWorkspace")}</p>
+          </article>
+        ) : visibleRequests.length ? (
+          visibleRequests.map((item) => (
             <article className="panel request-card" key={item.id}>
               <div className="request-icon">
                 <QrCode />
               </div>
               <div>
                 <h2>
-                  {item.productCount} products · {item.totalQrCodes} QR codes
+                  {formatNumber(item.productCount)} · {formatNumber(item.totalQrCodes)} QR
                 </h2>
                 <p>
                   {item.shopName} · {item.shopAddress}
@@ -2797,17 +2938,28 @@ function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQ
                   {item.products
                     ?.map(
                       (product) =>
-                        `${product.productName} (${warrantyText(product.warrantyDuration)})`,
+                        `${product.productName} (${formatDuration(product.warrantyDuration)})`,
                     )
                     .join(" · ")}
                 </small>
+                {(() => {
+                  const keys = [...new Set((item.products || []).map((product) => normalizeCategory(product?.category)))];
+                  if (!keys.length) return null;
+                  return (
+                    <div className="request-category-badges">
+                      {keys.map((key) => (
+                        <CategoryBadge key={key} category={key} />
+                      ))}
+                    </div>
+                  );
+                })()}
                 {(() => {
                   const itemQrs = data.qrs?.filter((q) => String(q.requestId) === String(item.id)) || [];
                   if (!itemQrs.length) {
                     if (item.status === 'generating') {
                       return (
                         <div style={{ marginTop: "10px" }}>
-                          <span className="pill warning"><LoaderCircle className="spin" size={12} /> Generating {item.totalQrCodes} QR codes…</span>
+                          <span className="pill warning"><LoaderCircle className="spin" size={12} /> {t("common.processing")}</span>
                         </div>
                       );
                     }
@@ -2820,7 +2972,7 @@ function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQ
                         className="small-action"
                         onClick={() => onPrintSheets ? onPrintSheets(itemQrs, `WarQ Stickers - ${item.shopName || "Order"}`) : printStickerSheets(itemQrs, `WarQ Stickers - ${item.shopName || "Order"}`)}
                       >
-                        <Printer size={13} /> Print sticker sheet ({itemQrs.length})
+                        <Printer size={13} /> {t("requests.printSheet", { count: formatNumber(itemQrs.length) })}
                       </button>
                     </div>
                   );
@@ -2831,65 +2983,70 @@ function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQ
                 <span className="pill warning">
                   {item.paymentStatus} / {item.deliveryStatus}
                 </span>
-                <strong>BDT {money(item.totalPrice)}</strong>
+                <strong>{formatMoney(item.totalPrice)}</strong>
                 {item.paymentStatus !== 'paid' && (
                   <button
                     type="button"
                     className="small-action danger-action request-delete-btn"
                     onClick={() => setConfirmDelete(item)}
                   >
-                    <Trash2 size={13} /> Delete request
+                    <Trash2 size={13} /> {t("requests.deleteRequest")}
                   </button>
                 )}
               </div>
               {item.fulfillment === 'digital' && item.status === 'generated' && (
                 <div className="sticker-upgrade-panel">
                   <div>
-                    <strong>Want us to print and deliver these stickers?</strong>
+                    <strong>{t("requests.upgradeTitle")}</strong>
                     <small>
-                      You chose digital sheets earlier. Order physical stickers now at BDT {money(rate)} per sticker
-                      ({packSize} stickers = BDT {money(packPrice)}) plus a fixed BDT {money(deliveryCharge)} delivery charge.
+                      {formatMoney(rate)} / QR ({formatNumber(packSize)} = {formatMoney(packPrice)}) + {formatMoney(deliveryCharge)}
                     </small>
                   </div>
                   <LoadingButton
                     type="button"
                     className="secondary-button sticker-upgrade-btn"
                     busy={busy}
-                    loadingText="Preparing order…"
+                    loadingText={t("common.processing")}
                     onClick={() => onUpgrade(item.id)}
                   >
                     <PackagePlus size={15} />
-                    <span>Order physical stickers ({item.totalQrCodes})</span>
+                    <span>{t("requests.orderPhysical", { count: formatNumber(item.totalQrCodes) })}</span>
                   </LoadingButton>
                 </div>
               )}
               {item.fulfillment === 'physical' && item.paymentStatus !== 'paid' && (
                 <div className='request-checkout'>
                   <div className='request-checkout-info'>
-                    <strong>Physical Delivery Payment</strong>
-                    <small>Stickers BDT {money(item.stickerSubtotal)} + Fixed Delivery BDT {money(item.deliveryCharge || 120)}</small>
+                    <strong>{t("requests.physicalPayTitle")}</strong>
+                    <small>{formatMoney(item.stickerSubtotal)} + {formatMoney(item.deliveryCharge || 120)}</small>
                   </div>
                   <PaymentProviderPicker provider={provider} onChange={setProvider} compact />
                   <LoadingButton
                     type='button'
                     className='primary-button checkout-pay-btn'
                     busy={busy || item.paymentStatus === 'pending'}
-                    loadingText={item.paymentStatus === 'pending' ? 'Payment pending…' : 'Processing…'}
+                    loadingText={item.paymentStatus === 'pending' ? t("requests.paymentPending") : t("common.processing")}
                     disabled={item.paymentStatus === 'pending'}
                     onClick={() => onPay({ stickerRequestId: item.id, provider })}
                   >
                     <WalletCards size={16} />
-                    <span>{item.paymentStatus === 'pending' ? 'Payment pending' : `Pay BDT ${money(item.totalPrice)}`}</span>
+                    <span>{item.paymentStatus === 'pending' ? t("requests.paymentPending") : t("requests.payAmount", { amount: formatMoney(item.totalPrice) })}</span>
                   </LoadingButton>
                 </div>
               )}
             </article>
           ))
+        ) : hasRequestFilters ? (
+          <Empty
+            Icon={Search}
+            title={t("requests.noMatch")}
+            text={t("requests.noMatchText")}
+          />
         ) : (
           <Empty
             Icon={PackagePlus}
-            title="No requests yet"
-            text="Create a request containing one or many products."
+            title={t("requests.noRequests")}
+            text={t("requests.noRequestsText")}
           />
         )}
       </div>
@@ -2903,12 +3060,12 @@ function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQ
             className="detail-modal request-delete-dialog"
             role="dialog"
             aria-modal="true"
-            aria-label="Confirm delete request"
+            aria-label={t("requests.confirmDeleteTitle")}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ margin: "0 0 6px", fontSize: "18px" }}>Delete this request?</h3>
+            <h3 style={{ margin: "0 0 6px", fontSize: "18px" }}>{t("requests.confirmDeleteTitle")}</h3>
             <p style={{ margin: "0", color: "#64748b", lineHeight: "1.5", fontSize: "14px" }}>
-              Are you sure you want to delete this unpaid request? This action cannot be undone.
+              {t("requests.confirmDeleteBody")}
             </p>
             <div className="request-delete-dialog-actions">
               <button
@@ -2917,20 +3074,20 @@ function Requests({ data, onCreate, onPay, onUpgrade, onPrintSheets, onDownloadQ
                 onClick={() => setConfirmDelete(null)}
                 disabled={busy}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <LoadingButton
                 type="button"
                 className="small-action danger-action"
                 busy={busy}
-                loadingText="Deleting..."
+                loadingText={t("requests.deleting")}
                 onClick={async () => {
                   if (!onDelete) return;
                   await onDelete(confirmDelete.id);
                   setConfirmDelete(null);
                 }}
               >
-                <Trash2 size={14} /> Delete
+                <Trash2 size={14} /> {t("common.delete")}
               </LoadingButton>
             </div>
           </div>
@@ -3758,14 +3915,28 @@ function Inventory({ data, onSell, onPrintSheets, onPrintSingle, onDownloadQrs, 
     </section>
   );
 }
-function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs, onDeleteGroup, onPrintSheets, onPrintSingle, onDownloadQrs, onDownloadSingle, onReturnSale, busy }) {
+/* Folder-scoped product names, resolved the same way the server groups them
+   (a folder can contain several product names). Kept at module scope so the
+   QR-folder search index memo stays stable across renders. */
+const groupProductNames = (group) =>
+  [...new Set((Array.isArray(group.productNames) && group.productNames.length
+    ? group.productNames
+    : String(group.productName || "").split(",")).map((name) => name.trim()).filter(Boolean))];
+
+function InventoryFolders({ data, onSell, onAddToFolder, onUpdateImage, onDeleteQr, onDeleteQrs, onDeleteGroup, onPrintSheets, onPrintSingle, onDownloadQrs, onDownloadSingle, onReturnSale, busy, loadingWorkspace = false }) {
+  const { t, formatMoney, formatNumber, formatDuration } = useI18n();
   const [selected, setSelected] = useState(null),
-    [saleForm, setSaleForm] = useState({ price: "", customerName: "", customerPhone: "", customerAddress: "", customerNotes: "" }),
+    [saleForm, setSaleForm] = useState({ price: "", quantity: 1, customerName: "", customerPhone: "", customerAddress: "", customerNotes: "" }),
     [phoneErr, setPhoneErr] = useState(""),
     [priceErr, setPriceErr] = useState(""),
+    [imageBusyGroup, setImageBusyGroup] = useState(null),
     [expanded, setExpanded] = useState(null),
     [selectedCodes, setSelectedCodes] = useState({}),
     [folderSearch, setFolderSearch] = useState(""),
+    [folderWarranty, setFolderWarranty] = useState("all"),
+    [folderCategory, setFolderCategory] = useState([]),
+    [folderBrand, setFolderBrand] = useState("all"),
+    [folderStatus, setFolderStatus] = useState("all"),
     [folderQrSearch, setFolderQrSearch] = useState(""),
     [folderQrStatus, setFolderQrStatus] = useState("all"),
     [folderQrPage, setFolderQrPage] = useState(1),
@@ -3791,7 +3962,7 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
     () =>
       data.groups?.length
         ? data.groups
-        : [...new Map(qrs.map((qr) => [groupIdFor(qr), { id: groupIdFor(qr), requestId: qr.requestId, folderName: qr.productModel || qr.folderName || `QR folder ${qr.requestId}`, productName: qr.productName, productModel: qr.productModel || "", brandName: qr.brandName || "", productNames: [qr.productName], warrantyDuration: qr.warrantyDuration || null, defaultPrice: qr.defaultPrice ?? null, createdAt: qr.createdAt ? new Date(qr.createdAt).getTime() : null, lastAddedAt: qr.createdAt ? new Date(qr.createdAt).getTime() : null, totalQrs: (qrsByGroup.get(groupIdFor(qr)) || []).length }])).values()],
+        : [...new Map(qrs.map((qr) => [groupIdFor(qr), { id: groupIdFor(qr), requestId: qr.requestId, folderName: qr.productModel || qr.folderName || `QR folder ${qr.requestId}`, productName: qr.productName, productModel: qr.productModel || "", brandName: qr.brandName || "", category: qr.category || "general_retail", productImageUrl: qr.productImageUrl || null, hasWarranty: Boolean(qr.warrantyDuration), productNames: [qr.productName], warrantyDuration: qr.warrantyDuration || null, defaultPrice: qr.defaultPrice ?? null, createdAt: qr.createdAt ? new Date(qr.createdAt).getTime() : null, lastAddedAt: qr.createdAt ? new Date(qr.createdAt).getTime() : null, totalQrs: (qrsByGroup.get(groupIdFor(qr)) || []).length }])).values()],
     [data.groups, qrs, qrsByGroup],
   );
   const qrsForGroup = (group) => qrsByGroup.get(group.id) || [];
@@ -3827,13 +3998,155 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
   };
   const batchStatusClass = (s) =>
     s === 'generated' ? "success" : s === 'generating' || s === 'pending' ? "warning" : s === 'generation_failed' ? "danger" : "neutral";
-  const productsForGroup = (group) => [...new Set((Array.isArray(group.productNames) && group.productNames.length ? group.productNames : String(group.productName || '').split(',')).map((name) => name.trim()).filter(Boolean))];
   const debouncedFolderSearch = useDebouncedValue(folderSearch);
+  const folderSearchTokens = useMemo(() => tokenize(debouncedFolderSearch), [debouncedFolderSearch]);
+  const folderQrTokens = useMemo(() => tokenize(folderQrSearch), [folderQrSearch]);
+
+  // Build the folder search index once per data change: a lower-cased haystack
+  // (product / brand / folder / model / price / warranty text / QR code, serial
+  // and id) plus the set of QR statuses the folder contains. Filtering then runs
+  // as O(folders) membership tests, so a very large catalog stays responsive
+  // without re-scanning every QR code on each keystroke.
+  const folderIndex = useMemo(() => {
+    const index = new Map();
+    for (const group of groups) {
+      const groupQrs = qrsByGroup.get(group.id) || [];
+      const statuses = new Set();
+      const brands = new Set();
+      const codes = [];
+      const pushBrand = (raw) => {
+        const brand = String(raw || "").trim().toLowerCase();
+        if (brand) brands.add(brand);
+      };
+      pushBrand(group.brandName);
+      for (const qr of groupQrs) {
+        if (qr.status) statuses.add(qr.status);
+        if (qr.status === "generated" || qr.status === "inactive") statuses.add("unused");
+        pushBrand(qr.brandName);
+        if (qr.code) codes.push(qr.code);
+        if (qr.id) codes.push(qr.id);
+        if (qr.serial != null) codes.push(String(qr.serial));
+      }
+      const text = buildHaystack([
+        group.folderName,
+        group.productName,
+        group.productModel,
+        group.brandName,
+        group.requestId,
+        group.id,
+        group.warrantyDuration ? warrantyText(group.warrantyDuration) : "",
+        group.defaultPrice != null ? String(group.defaultPrice) : "",
+        categorySearchText(group.category),
+        ...groupProductNames(group),
+        ...codes,
+      ]);
+      index.set(group.id, {
+        text,
+        statuses,
+        brands,
+        hasWarranty: Boolean(group.hasWarranty),
+        category: group.category || "general_retail",
+      });
+    }
+    return index;
+  }, [groups, qrsByGroup]);
+
+  const folderCategoryCounts = useMemo(() => {
+    const counts = {};
+    for (const group of groups) {
+      const key = normalizeCategory(group.category);
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
+  }, [groups]);
+
+  // Brand options are derived live from the product records the dashboard
+  // already ships (folders, products and QR codes), so a brand introduced with a
+  // new product or QR folder shows up here on the next data refresh with no
+  // separate brand list to maintain. Matching ignores case, and duplicate
+  // spellings ("Nike" vs "nike") collapse to the first-seen label.
+  const brandCatalog = useMemo(() => {
+    const seen = new Map(); // lower-cased key -> first-seen display label
+    const add = (raw) => {
+      const label = String(raw || "").trim();
+      if (!label) return;
+      const key = label.toLowerCase();
+      if (!seen.has(key)) seen.set(key, label);
+    };
+    for (const group of groups) add(group.brandName);
+    for (const product of data.products || []) add(product.brandName);
+    for (const qr of qrs) add(qr.brandName);
+    return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [groups, data.products, qrs]);
+
+  // Folders whose product has no brand recorded get an explicit "No brand"
+  // choice instead of silently disappearing from the brand filter.
+  const hasUnknownBrandFolder = useMemo(
+    () => groups.some((group) => !folderIndex.get(group.id)?.brands.size),
+    [groups, folderIndex],
+  );
+
+  const warrantyFilterOptions = [
+    ["all", t("qrs.warrantyAny")],
+    ["warranty", t("qrs.warrantyOnly")],
+    ["no_warranty", t("qrs.warrantyNone")],
+  ];
+  const brandFilterOptions = [
+    ["all", t("qrs.brandAny")],
+    ...brandCatalog.map((brand) => [brand, brand]),
+    ...(hasUnknownBrandFolder ? [["__none__", t("qrs.brandNone")]] : []),
+  ];
+  const statusFilterOptions = [
+    ["all", t("qrs.statusAny")],
+    ["unused", t("qrs.statusUnused")],
+    ["sold", t("qrs.statusSold")],
+    ["activated", t("qrs.statusActivated")],
+    ["returned", t("qrs.statusReturned")],
+  ];
+
+  const hasActiveFolderFilters = Boolean(folderSearch.trim())
+    || folderWarranty !== "all"
+    || folderCategory.length > 0
+    || folderBrand !== "all"
+    || folderStatus !== "all";
+  const resetFolderFilters = () => {
+    setFolderSearch("");
+    setFolderWarranty("all");
+    setFolderCategory([]);
+    setFolderBrand("all");
+    setFolderStatus("all");
+  };
+
   const visibleGroups = useMemo(() => {
-    const normalizedSearch = debouncedFolderSearch.trim().toLowerCase();
-    if (!normalizedSearch) return groups;
-    return groups.filter((group) => [group.folderName, group.productName, group.productModel, group.brandName, group.requestId, group.warrantyDuration ? warrantyText(group.warrantyDuration) : "", group.defaultPrice != null ? String(group.defaultPrice) : "", ...productsForGroup(group)].join(' ').toLowerCase().includes(normalizedSearch));
-  }, [groups, debouncedFolderSearch]);
+    const tokens = folderSearchTokens;
+    const passThrough = !tokens.length
+      && folderWarranty === "all"
+      && folderCategory.length === 0
+      && folderBrand === "all"
+      && folderStatus === "all";
+    if (passThrough) return groups;
+    const brandFilter = folderBrand.toLowerCase();
+    return groups.filter((group) => {
+      const entry = folderIndex.get(group.id);
+      if (!entry) return false;
+      if (tokens.length && !matchesAllTokens(entry.text, tokens)) return false;
+      if (folderWarranty === "warranty" && !entry.hasWarranty) return false;
+      if (folderWarranty === "no_warranty" && entry.hasWarranty) return false;
+      if (folderCategory.length) {
+        const entryKey = normalizeCategory(entry.category);
+        const entryGroup = categoryGroup(entry.category);
+        if (!folderCategory.includes(entryKey) && !folderCategory.includes(entryGroup)) return false;
+      }
+      if (folderBrand === "__none__") {
+        if (entry.brands.size) return false;
+      } else if (folderBrand !== "all" && !entry.brands.has(brandFilter)) {
+        return false;
+      }
+      if (folderStatus !== "all" && !entry.statuses.has(folderStatus)) return false;
+      return true;
+    });
+  }, [groups, folderIndex, folderSearchTokens, folderWarranty, folderCategory, folderBrand, folderStatus]);
+
   const folderPage = usePagedList(visibleGroups, FOLDER_PAGE_SIZE);
 
   useEffect(() => {
@@ -3881,6 +4194,7 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
     setSelected(qr);
     setSaleForm({
       price: qr.defaultPrice ?? "",
+      quantity: 1,
       customerName: "",
       customerPhone: "",
       customerAddress: "",
@@ -3903,8 +4217,10 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
       return;
     }
     setPriceErr("");
+    const quantity = Math.max(1, Math.floor(Number(saleForm.quantity) || 1));
     await onSell(selected.code, {
-      actualPrice: priceInput === "" ? undefined : numericPrice,
+      actualPrice: priceInput === "" ? undefined : Math.round(numericPrice * quantity * 100) / 100,
+      quantity,
       customerName: saleForm.customerName.trim(),
       customerPhone: formatBdPhoneNumber(saleForm.customerPhone),
       customerAddress: saleForm.customerAddress.trim(),
@@ -3917,21 +4233,68 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
     <section className="page">
       <div className="page-title row-title">
         <div>
-          <span className="eyebrow">QR INVENTORY</span>
-          <h1>QR code folders</h1>
-          <p>Search folders, manage their QR codes, or add more QR codes to an existing product folder.</p>
+          <span className="eyebrow">{t("qrs.eyebrow")}</span>
+          <h1>{t("qrs.title")}</h1>
+          <p>{t("qrs.subtitle")}</p>
         </div>
         <div className="qr-folder-header-actions" style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <button className="secondary-button" disabled={!qrs.length} onClick={() => onPrintSheets ? onPrintSheets(qrs, "WarQ Inventory Stickers") : printStickerSheets(qrs, "WarQ Inventory Stickers")}>
-            <Printer size={15} /> Print all (30/page)
+            <Printer size={15} /> {t("qrs.printAll")}
           </button>
         </div>
       </div>
-      <label className="inventory-search" aria-label="Search QR folders and products">
-        <Search size={17} />
-        <input value={folderSearch} onChange={(event) => setFolderSearch(event.target.value)} placeholder="Search folders or products" />
-        {folderSearch && <button type="button" className="text-button" onClick={() => setFolderSearch("")}>Clear</button>}
-      </label>
+      <div className="qr-folder-filters">
+        <SearchBar
+          className="qr-folder-filters-search"
+          value={folderSearch}
+          onChange={setFolderSearch}
+          placeholder={t("qrs.searchPlaceholder")}
+          label={t("qrs.searchPlaceholder")}
+          iconSize={17}
+          resultsText={hasActiveFolderFilters ? t("qrs.resultsCount", { count: formatNumber(visibleGroups.length) }) : ""}
+        />
+        <DataToolbarSelect
+          className="qr-folder-filter"
+          label={t("qrs.filterWarranty")}
+          value={folderWarranty}
+          onChange={setFolderWarranty}
+          options={warrantyFilterOptions}
+        />
+        <CategoryFilter
+          className="qr-folder-filter"
+          label={t("qrs.filterCategory")}
+          value={folderCategory}
+          onChange={setFolderCategory}
+          counts={folderCategoryCounts}
+          placeholder={t("categoryFilter.all")}
+        />
+        <DataToolbarSelect
+          className="qr-folder-filter"
+          label={t("qrs.filterBrand")}
+          value={folderBrand}
+          onChange={setFolderBrand}
+          options={brandFilterOptions}
+          searchable
+          searchPlaceholder={t("qrs.searchBrandPlaceholder")}
+          emptyText={t("qrs.noBrandMatches")}
+        />
+        <DataToolbarSelect
+          className="qr-folder-filter"
+          label={t("qrs.filterStatus")}
+          value={folderStatus}
+          onChange={setFolderStatus}
+          options={statusFilterOptions}
+        />
+        {hasActiveFolderFilters && (
+          <button
+            type="button"
+            className="secondary-button qr-folder-filters-reset"
+            onClick={resetFolderFilters}
+          >
+            <RotateCcw size={14} /> {t("qrs.resetFilters")}
+          </button>
+        )}
+      </div>
       <div className="qr-folder-list">
         {folderPage.slice.map((group) => {
           const groupQrs = qrsForGroup(group), isOpen = expanded === group.id;
@@ -3942,17 +4305,18 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
           const hasProtectedQrs = groupQrs.some((qr) => !isUnusedQr(qr));
           const available = group.available ?? groupQrs.filter((qr) => ["generated", "inactive"].includes(qr.status)).length;
           const activated = group.activated ?? groupQrs.filter((qr) => qr.status === "activated").length;
-          const normalizedQrSearch = isOpen ? folderQrSearch.trim().toLowerCase() : "";
+          const qrSearchTokens = isOpen ? folderQrTokens : [];
           const visibleFolderQrs = isOpen
             ? groupQrs.filter((qr) => {
                 if (folderQrStatus === "unused" && !isUnusedQr(qr)) return false;
                 if (folderQrStatus === "activated" && qr.status !== "activated") return false;
                 if (folderQrStatus === "sold" && qr.status !== "sold") return false;
                 if (folderQrStatus === "returned" && qr.status !== "returned") return false;
-                if (normalizedQrSearch) {
-                  return [qr.code, qr.serial, qr.productName, qr.status]
-                    .filter(Boolean)
-                    .some((value) => String(value).toLowerCase().includes(normalizedQrSearch));
+                if (qrSearchTokens.length) {
+                  return matchesAllTokens(
+                    buildHaystack([qr.code, qr.serial, qr.productName, qr.status]),
+                    qrSearchTokens,
+                  );
                 }
                 return true;
               })
@@ -3966,7 +4330,11 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
           return (
             <article className="panel qr-folder" key={group.id}>
               <div className="qr-folder-heading">
-                <span className="row-icon"><FolderOpen /></span>
+                {group.productImageUrl ? (
+                  <img className="qr-folder-thumb" src={group.productImageUrl} alt={group.productName || group.folderName || "Product"} loading="lazy" />
+                ) : (
+                  <span className="qr-folder-thumb is-placeholder" aria-hidden="true"><FolderOpen size={24} /></span>
+                )}
                 <div className="qr-folder-info">
                   <div className="qr-folder-title-row">
                     <h2>{group.folderName || `QR folder ${group.requestId}`}</h2>
@@ -3977,23 +4345,22 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
                         <strong className="qr-folder-product-name">{group.productName || "Product"}</strong>
                         {group.brandName ? <span className="qr-folder-brand-name"> · {group.brandName}</span> : null}
                       </span>
-                      <span className="qr-folder-chip qr-folder-chip-total" title="Total QR Codes in folder">
-                        {group.totalQrs} QR codes
+                      <CategoryBadge category={group.category} />
+                      <span className="qr-folder-chip qr-folder-chip-total">
+                        {t("qrs.totalCodesChip", { count: formatNumber(group.totalQrs) })}
                       </span>
-                      <span className="qr-folder-chip qr-folder-chip-unused" title="Unused QR Codes ready for sale">
-                        {available} unused
+                      <span className="qr-folder-chip qr-folder-chip-unused">
+                        {t("qrs.unusedChip", { count: formatNumber(available) })}
                       </span>
-                      <span className="qr-folder-chip qr-folder-chip-activated" title="Activated QR Codes">
-                        {activated} activated
+                      <span className="qr-folder-chip qr-folder-chip-activated">
+                        {t("qrs.activatedChip", { count: formatNumber(activated) })}
                       </span>
-                      {group.warrantyDuration ? (
-                        <span className="qr-folder-chip qr-folder-chip-warranty" title="Warranty Duration">
-                          {warrantyText(group.warrantyDuration)}
-                        </span>
-                      ) : null}
+                      <span className={`qr-folder-chip ${group.hasWarranty ? "qr-folder-chip-warranty" : "qr-folder-chip-no-warranty"}`}>
+                        <ShieldCheck size={12} /> {group.hasWarranty ? `${t("qrs.warrantyIncluded")}${group.warrantyDuration ? ` · ${formatDuration(group.warrantyDuration)}` : ""}` : t("common.noWarranty")}
+                      </span>
                       {group.defaultPrice != null ? (
-                        <span className="qr-folder-chip qr-folder-chip-price" title="Default Unit Price">
-                          Price: BDT {money(group.defaultPrice)}
+                        <span className="qr-folder-chip qr-folder-chip-price">
+                          {formatMoney(group.defaultPrice)}
                         </span>
                       ) : null}
                     </div>
@@ -4017,9 +4384,32 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
                 <div className="folder-actions">
                   <div className="folder-actions-buttons">
                     <button className="small-action" onClick={() => onPrintSheets ? onPrintSheets(groupQrs, `WarQ Stickers - ${group.productName}`) : printStickerSheets(groupQrs, `WarQ Stickers - ${group.productName}`)}>
-                      <Printer size={12} /> Print folder ({groupQrs.length})
+                      <Printer size={12} /> {t("qrs.printFolder", { count: formatNumber(groupQrs.length) })}
                     </button>
-                    <button className="small-action" disabled={busy} onClick={() => openAddModal(group)}><Plus size={12} /> Add QR codes</button>
+                    <button className="small-action" disabled={busy} onClick={() => openAddModal(group)}><Plus size={12} /> {t("qrs.addQrsBtn")}</button>
+                    <label className={`small-action ${imageBusyGroup === group.id ? "is-busy" : ""}`}>
+                      <ImagePlus size={12} /> {imageBusyGroup === group.id ? t("common.processing") : group.productImageUrl ? t("qrs.changePhotoBtn") : t("qrs.addPhotoBtn")}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        hidden
+                        disabled={busy || imageBusyGroup === group.id}
+                        onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          if (!file) return;
+                          try {
+                            const dataUrl = await readProductImageFile(file);
+                            setImageBusyGroup(group.id);
+                            await onUpdateImage?.(group.id, { productImageDataUrl: dataUrl });
+                          } catch (error) {
+                            window.alert(error.message);
+                          } finally {
+                            setImageBusyGroup(null);
+                          }
+                        }}
+                      />
+                    </label>
                     <button className="small-action" onClick={() => setExpanded(isOpen ? null : group.id)}>{isOpen ? "Hide QRs" : "View QRs"}</button>
                     {!hasProtectedQrs && (
                       <button className="small-action danger-action" onClick={() => window.confirm(`Delete the ${group.productName} folder and all ${unusedQrs.length} unused QR codes? This cannot be undone.`) && onDeleteGroup(group.id)}><Trash2 /> Delete folder</button>
@@ -4095,7 +4485,7 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
                     </button>
                   </div>
                   <div className="data-toolbar data-toolbar-compact">
-                    <DataSearchInput
+                    <SearchBar
                       value={folderQrSearch}
                       onChange={(value) => { setFolderQrSearch(value); setFolderQrPage(1); }}
                       placeholder={`Search QR codes in ${group.folderName || "this folder"}`}
@@ -4125,6 +4515,7 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
                         <Lifetime qr={qr} />
                         <h2>{qr.productName}</h2>
                         <p>Serial #{qr.serial} · {qr.status === "returned" ? "returned" : qr.status}</p>
+                        <p className="qr-card-id-line">QR ID: <code>{qr.id}</code></p>
                         <button
                           type="button"
                           className={`sale-qr-id-copy-btn ${copiedCode === qr.code ? "is-copied" : ""}`}
@@ -4186,10 +4577,15 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
           );
         })}
       </div>
-      {!qrs.length ? (
-        <Empty title="No QR codes yet" text="Each generated QR request will appear here as its own folder." />
+      {loadingWorkspace && !qrs.length ? (
+        <article className="panel" style={{ padding: "28px", textAlign: "center" }}>
+          <LoaderCircle className="spin" size={24} style={{ color: "#0f766e" }} />
+          <p style={{ margin: "10px 0 0", color: "#64748b" }}>{t("qrs.loadingFolders")}</p>
+        </article>
+      ) : !qrs.length ? (
+        <Empty title={t("qrs.noQrsTitle")} text={t("qrs.noQrsText")} />
       ) : !visibleGroups.length ? (
-        <Empty title="No matching folders" text="Try another folder or product name." />
+        <Empty title={t("qrs.noMatchingFoldersTitle")} text={t("qrs.noMatchingFoldersText")} />
       ) : (
         folderPage.pageCount > 1 && (
           <Pagination
@@ -4252,7 +4648,7 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
 
             <div className="form-grid" style={{ marginTop: "10px" }}>
               <label>
-                Actual Sale Price (BDT)
+                Actual Sale Price per unit (BDT)
                 <input
                   type="number"
                   min="0"
@@ -4266,6 +4662,18 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
                   }}
                 />
                 {priceErr && <small style={{ color: "#ef4444" }}>{priceErr}</small>}
+              </label>
+
+              <label>
+                Quantity
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={saleForm.quantity}
+                  onChange={(e) => setSaleForm({ ...saleForm, quantity: e.target.value })}
+                />
+                <small>Total: BDT {money((Number(saleForm.price) || 0) * (Math.max(1, Math.floor(Number(saleForm.quantity) || 1))))}</small>
               </label>
 
               <label>
@@ -4301,188 +4709,443 @@ function InventoryFolders({ data, onSell, onAddToFolder, onDeleteQr, onDeleteQrs
     </section>
   );
 }
-const SALE_STATUS_FILTERS = [
-  ["all", "All statuses"],
-  ["active", "Active warranty"],
-  ["awaiting", "Awaiting activation"],
-  ["expired", "Warranty expired"],
-  ["returned", "Returned"],
-  ["no_warranty", "No warranty"],
-];
-
-function saleBucket(sale) {
-  const isReturnedSale = sale.status === "returned";
-  const isActivated =
-    !isReturnedSale && (sale.status === "activated" || Boolean(sale.activatedAt));
-  const isExpired =
-    isActivated &&
-    sale.warrantyExpiresAt &&
-    new Date(sale.warrantyExpiresAt).getTime() <= Date.now();
-  if (isReturnedSale) return "returned";
-  if (!isActivated) return "awaiting";
-  if (isExpired) return "expired";
-  return sale.warrantyDuration ? "active" : "no_warranty";
+function saleRangeFromParams(type, from, to) {
+  if (!type || type === "all") return allTimeRange();
+  if (type === "custom") return from && to ? customRange(from, to) : allTimeRange();
+  const now = new Date();
+  if (type === "today") return todayRange(now);
+  if (type === "yesterday") return yesterdayRange(now);
+  if (type === "last7") return lastDaysRange(7, now);
+  if (type === "last30") return lastDaysRange(30, now);
+  if (type === "month") return monthRange(now.getFullYear(), now.getMonth());
+  if (type === "lastMonth") return lastMonthRange(now);
+  if (type === "year") return yearRange(now.getFullYear());
+  return allTimeRange();
 }
 
-function Sales({ data, onReturnSale }) {
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [sort, setSort] = useState("newest");
-  const debouncedQuery = useDebouncedValue(query);
+function csvCell(value) {
+  const text = value == null ? "" : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
 
-  const filteredSales = useMemo(() => {
-    const q = debouncedQuery.trim().toLowerCase();
-    let list = data.sales;
-    if (statusFilter !== "all") {
-      list = list.filter((sale) => saleBucket(sale) === statusFilter);
-    }
-    if (q) {
-      list = list.filter((sale) =>
-        [
-          sale.productName,
-          sale.code,
-          sale.serial,
-          sale.customerName,
-          sale.customerPhone,
-          sale.customerNotes,
-        ]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(q)),
-      );
-    }
-    const priceOf = (sale) => Number(sale.actualPrice ?? sale.defaultPrice ?? 0);
-    const timeOf = (sale) =>
-      new Date(sale.saleDate || sale.soldAt || sale.activatedAt || 0).getTime() || 0;
-    const sorted = [...list];
-    if (sort === "oldest") sorted.sort((a, b) => timeOf(a) - timeOf(b));
-    else if (sort === "priceDesc") sorted.sort((a, b) => priceOf(b) - priceOf(a));
-    else if (sort === "priceAsc") sorted.sort((a, b) => priceOf(a) - priceOf(b));
-    else sorted.sort((a, b) => timeOf(b) - timeOf(a));
-    return sorted;
-  }, [data.sales, debouncedQuery, statusFilter, sort]);
-  const salesPage = usePagedList(filteredSales, SALES_PAGE_SIZE);
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 
-  const salesSummary = useMemo(() => {
-    const list = data.sales || [];
-    let gross = 0;
-    let returns = 0;
-    let activeWarranties = 0;
-    const now = Date.now();
-    for (const s of list) {
-      if (s.status === "returned") {
-        returns++;
-      } else {
-        gross += Number(s.actualPrice ?? s.defaultPrice ?? 0);
-        if (s.warrantyExpiresAt && new Date(s.warrantyExpiresAt).getTime() > now) {
-          activeWarranties++;
-        }
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function printSalesTable(title, headers, rows) {
+  const win = window.open("", "_blank", "width=980,height=720");
+  if (!win) return;
+  const head = headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("");
+  const body = rows
+    .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
+    .join("");
+  win.document.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>` +
+      `<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#0f172a}` +
+      `h1{font-size:18px;margin:0 0 14px}table{border-collapse:collapse;width:100%;font-size:12px}` +
+      `th,td{border:1px solid #dbe4ee;padding:6px 8px;text-align:left}th{background:#f1f5f9}</style>` +
+      `</head><body><h1>${escapeHtml(title)}</h1><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`,
+  );
+  win.document.close();
+  win.focus();
+  win.print();
+}
+
+function Sales({ data, onReturnSale, reloadToken = 0 }) {
+  const { t, formatMoney, formatNumber, formatError, formatCategory, formatPeriodLabel, formatDate } = useI18n();
+  const [filters, setFilters] = useHashFilters([
+    "q", "status", "sort", "range", "from", "to", "cats", "brands", "min", "max", "page",
+  ]);
+  const query = filters.q || "";
+  const statusFilter = filters.status || "all";
+  const sort = filters.sort || "newest";
+  const page = Math.max(1, Number.parseInt(filters.page, 10) || 1);
+  const categoryKeys = useMemo(
+    () => String(filters.cats || "").split(",").map((entry) => entry.trim()).filter(Boolean),
+    [filters.cats],
+  );
+  const brand = filters.brands || "all";
+  const minAmount = filters.min || "";
+  const maxAmount = filters.max || "";
+  const dateRange = useMemo(
+    () => saleRangeFromParams(filters.range, filters.from, filters.to),
+    [filters.range, filters.from, filters.to],
+  );
+  const bounds = rangeDateBounds(dateRange);
+
+  const [result, setResult] = useState(() => ({ items: [], total: 0, page: 1, totalPages: 1, totals: null, facets: null }));
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [retrySeq, setRetrySeq] = useState(0);
+  const [exportBusy, setExportBusy] = useState(false);
+  const requestRef = useLatestRequest();
+
+  useEffect(() => {
+    const token = requestRef.begin();
+    setLoading(true);
+    setError("");
+    api
+      .analyticsSales({
+        search: query.trim(),
+        status: statusFilter,
+        sort,
+        categories: categoryKeys.join(","),
+        brands: brand === "all" ? "" : brand,
+        minAmount,
+        maxAmount,
+        fromDate: bounds.fromDate,
+        toDate: bounds.toDate,
+        page,
+        pageSize: SALES_PAGE_SIZE,
+      })
+      .then((res) => {
+        if (!requestRef.isCurrent(token)) return;
+        setResult(res || { items: [], total: 0, page: 1, totalPages: 1, totals: null, facets: null });
+      })
+      .catch((err) => {
+        if (!requestRef.isCurrent(token)) return;
+        setError(formatError(err));
+      })
+      .finally(() => {
+        if (requestRef.isCurrent(token)) setLoading(false);
+      });
+  }, [query, statusFilter, sort, categoryKeys, brand, minAmount, maxAmount, bounds.fromDate, bounds.toDate, page, reloadToken, retrySeq, formatError, requestRef]);
+
+  const statusOptions = [
+    ["all", t("sales.allStatuses")],
+    ["active", t("sales.activeWarranty")],
+    ["awaiting", t("sales.awaitingActivation")],
+    ["expired", t("sales.warrantyExpired")],
+    ["returned", t("sales.returnedOnly")],
+    ["no_warranty", t("sales.noWarranty")],
+  ];
+  const sortOptions = [
+    ["newest", t("sales.newestFirst")],
+    ["oldest", t("sales.oldestFirst")],
+    ["priceDesc", t("sales.priceHighLow")],
+    ["priceAsc", t("sales.priceLowHigh")],
+    ["name", t("sales.customerNameAsc")],
+    ["brand", t("sales.brandAsc")],
+  ];
+  const brandOptions = [
+    ["all", t("qrs.brandAny")],
+    ...((result.facets?.brands) || []).map((entry) => [
+      entry.value,
+      entry.count
+        ? `${entry.label || t("qrs.brandNone")} (${formatNumber(entry.count)})`
+        : (entry.label || t("qrs.brandNone")),
+    ]),
+  ];
+  const labelFor = (options, value) => {
+    const found = options.find((option) => option[0] === value);
+    return found ? found[1] : value;
+  };
+
+  const commitSearch = (next) => setFilters({ q: next, page: "" });
+  const changeStatus = (value) => setFilters({ status: value === "all" ? "" : value, page: "" }, { replace: false });
+  const changeSort = (value) => setFilters({ sort: value === "newest" ? "" : value, page: "" }, { replace: false });
+  const changeCategory = (keys) => setFilters({ cats: keys.join(","), page: "" }, { replace: false });
+  const changeBrand = (value) => setFilters({ brands: value === "all" ? "" : value, page: "" }, { replace: false });
+  const changeAmount = ({ min, max }) => setFilters({ min, max, page: "" }, { replace: false });
+  const changeRange = (range) => {
+    if (!range || range.type === "all") {
+      setFilters({ range: "", from: "", to: "", page: "" }, { replace: false });
+      return;
+    }
+    if (range.type === "custom") {
+      setFilters({ range: "custom", from: dateInputValue(range.start) || "", to: dateInputValue(range.end) || "", page: "" }, { replace: false });
+      return;
+    }
+    setFilters({ range: range.type, from: "", to: "", page: "" }, { replace: false });
+  };
+  const changePage = (next) => setFilters({ page: String(next) }, { replace: false });
+  const clearAll = () => setFilters({ q: "", status: "", range: "", from: "", to: "", cats: "", brands: "", min: "", max: "", page: "" }, { replace: false });
+
+  const chips = [];
+  if (query.trim()) {
+    chips.push({ key: "q", label: `${t("common.search")}: ${query.trim()}`, onRemove: () => setFilters({ q: "", page: "" }) });
+  }
+  if (dateRange.type !== "all") {
+    chips.push({ key: "range", label: formatPeriodLabel(dateRange), onRemove: () => setFilters({ range: "", from: "", to: "", page: "" }, { replace: false }) });
+  }
+  if (statusFilter !== "all") {
+    chips.push({ key: "status", label: labelFor(statusOptions, statusFilter), onRemove: () => setFilters({ status: "", page: "" }, { replace: false }) });
+  }
+  for (const key of categoryKeys) {
+    chips.push({
+      key: `cat-${key}`,
+      label: formatCategory(key),
+      onRemove: () => setFilters({ cats: categoryKeys.filter((entry) => entry !== key).join(","), page: "" }, { replace: false }),
+    });
+  }
+  if (brand !== "all") {
+    chips.push({ key: "brand", label: labelFor(brandOptions, brand), onRemove: () => setFilters({ brands: "", page: "" }, { replace: false }) });
+  }
+  if (minAmount || maxAmount) {
+    chips.push({
+      key: "amount",
+      label: `${t("searchFilters.amount")}: ${minAmount ? formatNumber(minAmount) : "0"}–${maxAmount ? formatNumber(maxAmount) : "∞"}`,
+      onRemove: () => setFilters({ min: "", max: "", page: "" }, { replace: false }),
+    });
+  }
+  const hasActiveFilters = chips.length > 0;
+
+  const stats = data.stats || {};
+  const filteredTotals = hasActiveFilters ? result.totals : null;
+  const totalTx = filteredTotals ? Number(filteredTotals.count || 0) : Math.max(0, Number(stats.totalSales || 0) + Number(stats.totalReturns || 0));
+  const netRevenue = filteredTotals ? Number(filteredTotals.amount || 0) : Number(stats.totalAmount || 0);
+  const activeWarranties = filteredTotals ? Number(filteredTotals.active || 0) : Number(stats.activeWarranties || 0);
+  const totalReturns = filteredTotals ? Number(filteredTotals.returns || 0) : Number(stats.totalReturns || 0);
+  const hasAnySales = totalTx > 0 || result.total > 0 || (data.sales?.length || 0) > 0;
+  const safePage = Math.max(1, Math.min(result.page || page, result.totalPages || 1));
+  const startOffset = (safePage - 1) * SALES_PAGE_SIZE;
+
+  const saleStatusText = (sale) =>
+    sale.status === "returned"
+      ? t("common.returned")
+      : (sale.activatedAt || sale.status === "activated")
+        ? t("sales.activated")
+        : t("sales.awaiting");
+
+  const exportHeaders = [
+    t("sales.soldAt"),
+    t("common.code"),
+    t("common.product"),
+    t("common.brand"),
+    t("qrs.filterCategory"),
+    t("common.quantity"),
+    t("common.amount"),
+    t("common.customer"),
+    t("common.phone"),
+    t("common.status"),
+    t("common.warranty"),
+    t("sales.expirationAt"),
+  ];
+  const exportRow = (sale) => [
+    formatDate(sale.saleDate || sale.soldAt),
+    sale.code || "",
+    sale.productName || "",
+    sale.brandName || "",
+    formatCategory(sale.category),
+    Number(sale.quantity || 1),
+    formatMoney(sale.actualPrice ?? sale.defaultPrice, { withCurrency: false }),
+    sale.customerName || "",
+    sale.customerPhone || "",
+    saleStatusText(sale),
+    sale.warrantyStatus ? t(`common.${sale.warrantyStatus}`) || sale.warrantyStatus : t("common.noWarranty"),
+    sale.warrantyExpiresAt ? formatDate(sale.warrantyExpiresAt) : "",
+  ];
+
+  const fetchFilteredRows = () => api.analyticsSalesExport({
+    search: query.trim(),
+    status: statusFilter,
+    sort,
+    categories: categoryKeys.join(","),
+    brands: brand === "all" ? "" : brand,
+    minAmount,
+    maxAmount,
+    fromDate: bounds.fromDate,
+    toDate: bounds.toDate,
+  });
+
+  const handleExport = async () => {
+    if (exportBusy) return;
+    setExportBusy(true);
+    setNotice("");
+    try {
+      const res = await fetchFilteredRows();
+      const items = res?.items || [];
+      if (!items.length) {
+        setNotice(t("sales.exportEmpty"));
+        return;
       }
+      const lines = [exportHeaders.map(csvCell).join(",")];
+      for (const sale of items) lines.push(exportRow(sale).map(csvCell).join(","));
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadTextFile(`warq-sales-${stamp}.csv`, `\ufeff${lines.join("\r\n")}`, "text/csv;charset=utf-8");
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setExportBusy(false);
     }
-    return {
-      totalCount: list.length,
-      netRevenue: gross,
-      activeWarranties,
-      returns,
-    };
-  }, [data.sales]);
+  };
+
+  const handlePrint = async () => {
+    setNotice("");
+    try {
+      const res = await fetchFilteredRows();
+      const items = res?.items || [];
+      if (!items.length) {
+        setNotice(t("sales.exportEmpty"));
+        return;
+      }
+      printSalesTable(t("sales.title"), exportHeaders, items.map(exportRow));
+    } catch (err) {
+      setError(formatError(err));
+    }
+  };
 
   return (
     <section className="page">
       <div className="page-title">
-        <span className="eyebrow">SALES HISTORY</span>
-        <h1>Sales and activations</h1>
-        <p>
-          QR activation records the sale and starts the warranty in one secure event. Returned products stay in history but are excluded from sales, revenue, and profit.
-        </p>
+        <span className="eyebrow">{t("sales.eyebrow")}</span>
+        <h1>{t("sales.title")}</h1>
+        <p>{t("sales.subtitle")}</p>
       </div>
-      {data.sales?.length > 0 && (
+      {hasAnySales && (
         <div className="sales-summary-grid">
           <div className="sales-summary-stat">
             <span className="sales-stat-icon green"><ShoppingBag size={18} /></span>
             <div>
-              <small>Total Transactions</small>
-              <strong>{salesSummary.totalCount}</strong>
+              <small>{t("sales.totalTx")}</small>
+              <strong>{formatNumber(totalTx)}</strong>
             </div>
           </div>
           <div className="sales-summary-stat">
             <span className="sales-stat-icon blue"><CircleDollarSign size={18} /></span>
             <div>
-              <small>Realized Revenue</small>
-              <strong>BDT {money(salesSummary.netRevenue)}</strong>
+              <small>{t("sales.realizedRev")}</small>
+              <strong>{formatMoney(netRevenue)}</strong>
             </div>
           </div>
           <div className="sales-summary-stat">
             <span className="sales-stat-icon teal"><ShieldCheck size={18} /></span>
             <div>
-              <small>Active Warranties</small>
-              <strong>{salesSummary.activeWarranties}</strong>
+              <small>{t("sales.activeWarr")}</small>
+              <strong>{formatNumber(activeWarranties)}</strong>
             </div>
           </div>
           <div className="sales-summary-stat">
             <span className="sales-stat-icon orange"><RotateCcw size={18} /></span>
             <div>
-              <small>Returns Recorded</small>
-              <strong>{salesSummary.returns}</strong>
+              <small>{t("sales.returnsRec")}</small>
+              <strong>{formatNumber(totalReturns)}</strong>
             </div>
           </div>
         </div>
       )}
       <article className="panel recent-sales">
-        {data.sales.length ? (
+        <FilterBar className="sales-filter-bar">
+          <SearchBar
+            value={query}
+            onSearch={commitSearch}
+            placeholder={t("sales.searchPlaceholder")}
+            label={t("common.search")}
+            loading={loading}
+            resultsText={hasActiveFilters ? t("sales.resultsFor", { count: formatNumber(result.total || 0) }) : ""}
+          />
+          <DateRangeFilter value={dateRange} onChange={changeRange} label={t("searchFilters.dateRange")} />
+          <CategoryFilter
+            label={t("qrs.filterCategory")}
+            value={categoryKeys}
+            onChange={changeCategory}
+            counts={result.facets?.categories || null}
+            placeholder={t("categoryFilter.all")}
+          />
+          <DataToolbarSelect
+            label={t("qrs.filterBrand")}
+            value={brand}
+            onChange={changeBrand}
+            options={brandOptions}
+            searchable
+            searchPlaceholder={t("qrs.searchBrandPlaceholder")}
+            emptyText={t("qrs.noBrandMatches")}
+          />
+          <DataToolbarSelect
+            label={t("sales.statusLabel")}
+            value={statusFilter}
+            onChange={changeStatus}
+            options={statusOptions}
+          />
+          <NumberRangeFilter
+            value={{ min: minAmount, max: maxAmount }}
+            onChange={changeAmount}
+            label={t("searchFilters.amount")}
+          />
+          <DataToolbarSelect
+            label={t("sales.sortLabel")}
+            value={sort}
+            onChange={changeSort}
+            options={sortOptions}
+          />
+          <div className="sales-toolbar-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={handleExport}
+              disabled={exportBusy || !result.total}
+            >
+              {exportBusy ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />}
+              {exportBusy ? t("sales.exporting") : t("sales.exportCsv")}
+            </button>
+            <button type="button" className="secondary-button" onClick={handlePrint} disabled={!result.total}>
+              <Printer size={14} /> {t("sales.printList")}
+            </button>
+          </div>
+        </FilterBar>
+        <ActiveFilterChips filters={chips} onClearAll={clearAll} clearLabel={t("common.clearAll")} />
+        {notice ? <p className="sales-filter-note" role="status">{notice}</p> : null}
+        {hasActiveFilters ? (
+          <p className="sales-filter-note" aria-live="polite">
+            {t("sales.filteredTotals")}: {formatNumber(result.total || 0)}
+            {result.totals ? ` · ${formatMoney(result.totals.amount || 0)} · ${formatNumber(result.totals.returns || 0)} ${t("common.returns")}` : ""}
+          </p>
+        ) : null}
+        {error ? (
+          <Empty
+            Icon={AlertCircle}
+            title={t("sales.loadError")}
+            text={error}
+            actionLabel={t("common.retry")}
+            onAction={() => setRetrySeq((s) => s + 1)}
+          />
+        ) : loading && !result.items.length ? (
+          <div style={{ padding: "26px", textAlign: "center" }}>
+            <LoaderCircle className="spin" size={24} style={{ color: "#0f766e" }} />
+            <p style={{ margin: "8px 0 0", color: "#64748b" }}>{t("sales.loadingSales")}</p>
+          </div>
+        ) : result.items.length ? (
           <>
-            <div className="data-toolbar">
-              <DataSearchInput
-                value={query}
-                onChange={setQuery}
-                placeholder="Search product, QR code, serial, customer…"
-                label="Search sales"
-              />
-              <DataToolbarSelect
-                label="Status"
-                value={statusFilter}
-                onChange={setStatusFilter}
-                options={SALE_STATUS_FILTERS}
-              />
-              <DataToolbarSelect
-                label="Sort"
-                value={sort}
-                onChange={setSort}
-                options={[
-                  ["newest", "Newest first"],
-                  ["oldest", "Oldest first"],
-                  ["priceDesc", "Price: high → low"],
-                  ["priceAsc", "Price: low → high"],
-                ]}
-              />
-            </div>
-            {salesPage.slice.length ? (
-              <>
-                {salesPage.slice.map((sale) => (
-                  <SaleRow key={sale.id} sale={sale} onReturnSale={onReturnSale} />
-                ))}
-                <Pagination
-                  page={salesPage.page}
-                  pageCount={salesPage.pageCount}
-                  total={salesPage.total}
-                  pageSize={SALES_PAGE_SIZE}
-                  start={salesPage.start}
-                  onPage={salesPage.setPage}
-                  itemLabel="sales"
-                />
-              </>
-            ) : (
-              <Empty
-                Icon={Search}
-                title="No matching sales"
-                text="Try a different search term or status filter."
-              />
-            )}
+            {result.items.map((sale) => (
+              <SaleRow key={sale.id} sale={sale} onReturnSale={onReturnSale} query={query} />
+            ))}
+            <Pagination
+              page={safePage}
+              pageCount={Math.max(1, result.totalPages || 1)}
+              total={result.total || 0}
+              pageSize={SALES_PAGE_SIZE}
+              start={startOffset}
+              onPage={changePage}
+            />
           </>
+        ) : hasActiveFilters ? (
+          <Empty
+            Icon={Search}
+            title={t("sales.noMatching")}
+            text={t("sales.noMatchingText")}
+          />
         ) : (
           <Empty
             Icon={ShoppingBag}
-            title="No sales"
-            text="Record sales from QR inventory."
+            title={t("sales.noSales")}
+            text={t("sales.noSalesText")}
           />
         )}
       </article>
@@ -4511,12 +5174,16 @@ function normalizeLocationFields(district, upazila) {
 function Profile({
   data,
   onSave,
+  onPhotoSave,
+  onPhotoRemove,
+  onLanguageChange,
   onRead,
   onDeleteNotification,
   onClearNotifications,
   busy,
   required = false,
 }) {
+  const { t, lang, formatMoney, formatNumber, formatDateWithDay, formatError } = useI18n();
   const buildForm = (user) => {
     const location = normalizeLocationFields(user?.district, user?.upazila);
     return {
@@ -4536,6 +5203,20 @@ function Profile({
   const [sameAddress, setSameAddress] = useState(() =>
     addressesAreSame(data.user?.shopAddress, data.user?.deliveryAddress),
   );
+  // Optional profile picture with client-side optimization + live upload progress + retry
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoPhase, setPhotoPhase] = useState("");
+  const [uploadPct, setUploadPct] = useState(0);
+  const [photoError, setPhotoError] = useState("");
+  const [failedPhotoFile, setFailedPhotoFile] = useState(null);
+  const [langBusy, setLangBusy] = useState(false);
+  const savedPhotoUrl = data.user?.photoUrl || "";
+  const photoSrc = photoPreview || savedPhotoUrl;
+  const photoInitials = (data.user?.name || data.user?.shopName || "U")
+    .trim()
+    .slice(0, 1)
+    .toUpperCase();
   const unreadCount = (data.notifications || []).filter((note) => !note.readAt).length;
 
   useEffect(() => {
@@ -4545,6 +5226,66 @@ function Profile({
       addressesAreSame(data.user.shopAddress, data.user.deliveryAddress),
     );
   }, [data.user?.uid, data.user?.email]);
+
+  // Clear the local preview once the saved picture matches what we uploaded.
+  useEffect(() => {
+    if (photoPreview && savedPhotoUrl) setPhotoPreview("");
+  }, [savedPhotoUrl]);
+
+  const applyPhotoFile = async (file) => {
+    if (!file || photoBusy) return;
+    setPhotoError("");
+    setFailedPhotoFile(null);
+    setPhotoBusy(true);
+    setPhotoPhase("compressing");
+    setUploadPct(0);
+    let compressed;
+    try {
+      compressed = await compressProfileImage(file, {
+        maxDimension: 512,
+        targetMaxBytes: 160 * 1024,
+      });
+    } catch (error) {
+      setPhotoError(error?.message || t("errors.generic"));
+      setPhotoBusy(false);
+      setPhotoPhase("");
+      return;
+    }
+    setPhotoPreview(compressed.dataUrl);
+    setPhotoPhase("uploading");
+    setUploadPct(5);
+    try {
+      await onPhotoSave?.(compressed.dataUrl, (pct) => {
+        setUploadPct(Math.max(5, Math.min(100, Number(pct) || 0)));
+      });
+      setFailedPhotoFile(null);
+    } catch (error) {
+      setPhotoError(formatError(error));
+      setFailedPhotoFile(file);
+      setPhotoPreview("");
+    } finally {
+      setPhotoBusy(false);
+      setPhotoPhase("");
+      setUploadPct(0);
+    }
+  };
+
+  const removePhoto = async () => {
+    if (photoBusy || !photoSrc) return;
+    setPhotoError("");
+    setFailedPhotoFile(null);
+    setPhotoBusy(true);
+    setPhotoPhase("saving");
+    try {
+      await onPhotoRemove?.();
+      setPhotoPreview("");
+    } catch (error) {
+      setPhotoError(formatError(error));
+    } finally {
+      setPhotoBusy(false);
+      setPhotoPhase("");
+    }
+  };
 
   useEffect(() => {
     if (!data.user) return;
@@ -4577,7 +5318,7 @@ function Profile({
     const val = e.target.value;
     setForm((prev) => ({ ...prev, mobile: val }));
     if (val.trim() && !isValidBdPhoneNumber(val)) {
-      setPhoneError("Please enter a valid Bangladeshi phone number (e.g. 017XXXXXXXX or +88017XXXXXXXX).");
+      setPhoneError(t("profile.invalidBdNumber"));
     } else {
       setPhoneError("");
     }
@@ -4629,11 +5370,11 @@ function Profile({
       !location.district ||
       !location.upazila
     ) {
-      alert("Please fill in all mandatory profile fields.");
+      alert(t("profile.fillMandatory"));
       return;
     }
     if (!isValidBdPhoneNumber(form.mobile)) {
-      setPhoneError("A valid Bangladeshi mobile phone number is required.");
+      setPhoneError(t("profile.validPhoneRequired"));
       return;
     }
     onSave({
@@ -4651,34 +5392,166 @@ function Profile({
     });
   };
 
+  const handleSelectLanguage = async (nextLang) => {
+    if (langBusy || nextLang === lang) return;
+    setLangBusy(true);
+    try {
+      await onLanguageChange?.(nextLang);
+    } finally {
+      setLangBusy(false);
+    }
+  };
+
+  const photoButtonLabel =
+    photoPhase === "compressing"
+      ? t("profile.compressingPhoto")
+      : photoPhase === "uploading"
+        ? t("profile.uploadingPhoto", { pct: formatNumber(uploadPct) })
+        : photoBusy
+          ? t("profile.savingPhoto")
+          : photoSrc
+            ? t("profile.replacePhoto")
+            : t("profile.uploadPhoto");
+
   return (
     <section className="page narrow-page profile-onboarding-page">
       <div className="page-title profile-page-header">
         <span className="eyebrow">
-          <Store size={14} /> {required ? "STEP 2 OF 2 · SETUP PROFILE" : "BUSINESS PROFILE"}
+          <Store size={14} /> {required ? t("profile.stepEyebrow") : t("profile.eyebrow")}
         </span>
-        <h1>{required ? "Setup your business profile" : "Your profile & account"}</h1>
-        <p>
-          {required
-            ? "Provide your store identity and delivery details to unlock smart QR sticker generation, inventory folders, and warranty activations."
-            : "Update your store information, location details, and review system notifications."}
-        </p>
+        <h1>{required ? t("profile.setupTitle") : t("profile.title")}</h1>
+        <p>{required ? t("profile.setupDesc") : t("profile.desc")}</p>
       </div>
 
       <form className="profile-enhanced-form" onSubmit={handleSubmit}>
-        {/* Step 1: Merchant & Store Identity */}
+        {/* App Language Preference */}
+        <div className="profile-form-section">
+          <div className="profile-section-header">
+            <span className="profile-section-icon"><Globe size={16} /></span>
+            <div>
+              <h3>{t("profile.languageTitle")}</h3>
+              <p>{t("profile.languageDesc")}</p>
+            </div>
+          </div>
+          <div className="language-switcher-grid" role="group" aria-label={t("common.language")}>
+            <button
+              type="button"
+              className={`language-option-btn ${lang === "en" ? "active" : ""}`}
+              disabled={langBusy}
+              onClick={() => handleSelectLanguage("en")}
+              data-testid="lang-option-en"
+            >
+              <div>
+                <strong>English</strong>
+                <small>English interface &amp; formatting</small>
+              </div>
+              {lang === "en" ? <CheckCircle2 size={18} color="#159f70" /> : null}
+            </button>
+            <button
+              type="button"
+              className={`language-option-btn ${lang === "bn" ? "active" : ""}`}
+              disabled={langBusy}
+              onClick={() => handleSelectLanguage("bn")}
+              data-testid="lang-option-bn"
+            >
+              <div>
+                <strong>বাংলা (Bengali)</strong>
+                <small>বাংলা ইন্টারফেস, সংখ্যা ও টাকা (৳)</small>
+              </div>
+              {lang === "bn" ? <CheckCircle2 size={18} color="#159f70" /> : null}
+            </button>
+          </div>
+        </div>
+
+        {/* Optional profile picture */}
+        <div className="profile-form-section">
+          <div className="profile-section-header">
+            <span className="profile-section-icon"><ImagePlus size={16} /></span>
+            <div>
+              <h3>{t("profile.photoTitle")}</h3>
+              <p>{t("profile.photoDesc")}</p>
+            </div>
+          </div>
+
+          <div className="profile-photo-row">
+            <div className="profile-photo-preview">
+              {photoSrc ? (
+                <img src={photoSrc} alt={t("profile.photoTitle")} />
+              ) : (
+                <span className="profile-photo-initials">{photoInitials}</span>
+              )}
+            </div>
+            <div className="profile-photo-controls">
+              <div className="profile-photo-actions">
+                <label className={`upload-action upload-action-primary ${photoBusy ? "is-busy" : ""}`}>
+                  {photoBusy ? <LoaderCircle className="spin" size={14} /> : <ImagePlus size={14} />}
+                  {photoButtonLabel}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    disabled={photoBusy}
+                    onChange={async (event) => {
+                      await applyPhotoFile(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                {photoSrc && (
+                  <button
+                    type="button"
+                    className="upload-action upload-action-ghost"
+                    disabled={photoBusy}
+                    onClick={removePhoto}
+                  >
+                    <Trash2 size={14} /> {t("profile.removePhoto")}
+                  </button>
+                )}
+              </div>
+              {photoBusy && (photoPhase === "compressing" || photoPhase === "uploading") ? (
+                <div className="upload-progress-wrap" role="progressbar" aria-valuenow={uploadPct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="upload-progress-track">
+                    <div className="upload-progress-fill" style={{ width: `${photoPhase === "compressing" ? 20 : uploadPct}%` }} />
+                  </div>
+                  <span className="upload-progress-text">
+                    {photoPhase === "compressing"
+                      ? t("profile.compressingPhoto")
+                      : t("profile.uploadingPhoto", { pct: formatNumber(uploadPct) })}
+                  </span>
+                </div>
+              ) : null}
+              <small className="field-hint">{t("profile.photoHint")}</small>
+              {photoError && (
+                <div className="photo-error-row">
+                  <small className="field-error">{photoError}</small>
+                  {failedPhotoFile ? (
+                    <button
+                      type="button"
+                      className="small-action"
+                      onClick={() => applyPhotoFile(failedPhotoFile)}
+                    >
+                      <RefreshCcw size={12} /> {t("profile.retryUpload")}
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Store Identity */}
         <div className="profile-form-section">
           <div className="profile-section-header">
             <span className="profile-section-icon"><Store size={16} /></span>
             <div>
-              <h3>Store &amp; Merchant Identity</h3>
-              <p>Your shop name and owner details for customer warranty records</p>
+              <h3>{t("profile.storeTitle")}</h3>
+              <p>{t("profile.storeDesc")}</p>
             </div>
           </div>
 
           <div className="form-grid">
             <label>
-              Merchant Full Name *
+              {t("profile.fullName")}
               <input
                 required
                 placeholder="e.g. Sujon Ahmed"
@@ -4690,7 +5563,7 @@ function Profile({
               />
             </label>
             <label>
-              Shop / Business Name *
+              {t("profile.shopName")}
               <input
                 required
                 placeholder="e.g. TechZone Electronics"
@@ -4704,19 +5577,19 @@ function Profile({
           </div>
         </div>
 
-        {/* Step 2: Contact & Account Details */}
+        {/* Contact Details */}
         <div className="profile-form-section">
           <div className="profile-section-header">
             <span className="profile-section-icon"><Phone size={16} /></span>
             <div>
-              <h3>Account &amp; Contact Details</h3>
-              <p>Linked login email and primary Bangladeshi mobile number</p>
+              <h3>{t("profile.contactTitle")}</h3>
+              <p>{t("profile.contactDesc")}</p>
             </div>
           </div>
 
           <div className="form-grid">
             <label>
-              Email Address
+              {t("profile.emailLabel")}
               <input
                 type="email"
                 value={form.email || data.user?.email || auth?.currentUser?.email || ""}
@@ -4724,15 +5597,12 @@ function Profile({
                 disabled
                 className="profile-email-readonly"
                 placeholder="user@example.com"
-                title="Your login email is automatically saved and linked to your account"
               />
-              <small className="field-hint">
-                Auto-saved from your login account.
-              </small>
+              <small className="field-hint">{t("profile.emailAutoSaved")}</small>
             </label>
 
             <label>
-              Bangladeshi Mobile Phone Number *
+              {t("profile.mobileLabel")}
               <input
                 required
                 inputMode="tel"
@@ -4743,29 +5613,27 @@ function Profile({
               {form.mobile.trim() ? (
                 isValidBdPhoneNumber(form.mobile) ? (
                   <span className="phone-validation-indicator valid">
-                    <CheckCircle2 size={13} /> Valid BD number ({formatBdPhoneNumber(form.mobile)})
+                    <CheckCircle2 size={13} /> {t("profile.validBdNumber", { num: formatBdPhoneNumber(form.mobile) })}
                   </span>
                 ) : (
                   <span className="phone-validation-indicator invalid">
-                    <AlertCircle size={13} /> {phoneError || "Invalid Bangladeshi phone number (11 digits, starts with 013-019)"}
+                    <AlertCircle size={13} /> {phoneError || t("profile.invalidBdNumber")}
                   </span>
                 )
               ) : (
-                <small className="field-hint">
-                  Enter an 11-digit Bangladeshi mobile number (013, 014, 015, 016, 017, 018, 019).
-                </small>
+                <small className="field-hint">{t("profile.mobileHint")}</small>
               )}
             </label>
           </div>
         </div>
 
-        {/* Step 3: Location */}
+        {/* Location */}
         <div className="profile-form-section">
           <div className="profile-section-header">
             <span className="profile-section-icon"><MapPin size={16} /></span>
             <div>
-              <h3>Store Location</h3>
-              <p>Select your District and Upazila / Thana territory in Bangladesh</p>
+              <h3>{t("profile.locationTitle")}</h3>
+              <p>{t("profile.locationDesc")}</p>
             </div>
           </div>
 
@@ -4777,18 +5645,18 @@ function Profile({
           />
         </div>
 
-        {/* Step 4: Physical & Delivery Addresses */}
+        {/* Physical & Delivery Addresses */}
         <div className="profile-form-section">
           <div className="profile-section-header">
             <span className="profile-section-icon"><MapPin size={16} /></span>
             <div>
-              <h3>Addresses</h3>
-              <p>Physical store address and QR sticker package delivery destination</p>
+              <h3>{t("profile.addressesTitle")}</h3>
+              <p>{t("profile.addressesDesc")}</p>
             </div>
           </div>
 
           <label>
-            Shop Physical Address *
+            {t("profile.shopAddress")}
             <textarea
               required
               rows={2}
@@ -4800,20 +5668,19 @@ function Profile({
 
           <div className="profile-address-block">
             <div className="profile-delivery-header">
-              <span className="profile-field-label">Sticker Delivery Address *</span>
+              <span className="profile-field-label">{t("profile.deliveryAddress")}</span>
               <label className="profile-same-address">
                 <input
                   type="checkbox"
                   checked={sameAddress}
                   onChange={(e) => handleToggleSameAddress(e.target.checked)}
                 />
-                Same as shop address
+                {t("profile.sameAsShop")}
               </label>
             </div>
             <textarea
               required
               rows={2}
-              placeholder="Address for receiving printed physical QR sticker sheets"
               value={form.deliveryAddress}
               disabled={sameAddress}
               onChange={handleDeliveryAddressChange}
@@ -4821,19 +5688,18 @@ function Profile({
           </div>
         </div>
 
-        {/* Step 5: Bio / Notes */}
+        {/* Bio / Notes */}
         <div className="profile-form-section">
           <div className="profile-section-header">
             <span className="profile-section-icon"><Info size={16} /></span>
             <div>
-              <h3>About Shop / Notes (Optional)</h3>
-              <p>Additional business notes or warranty instructions</p>
+              <h3>{t("profile.bioTitle")}</h3>
+              <p>{t("profile.bioDesc")}</p>
             </div>
           </div>
 
           <textarea
             rows={2}
-            placeholder="e.g. Official retailer for electronics, computers, and accessories"
             value={form.bio}
             onChange={(e) => {
               const val = e.target.value;
@@ -4846,10 +5712,10 @@ function Profile({
           type="submit"
           className="primary-button full profile-submit-btn"
           busy={busy}
-          loadingText="Saving profile…"
+          loadingText={t("profile.savingProfile")}
         >
-          {!busy && (required ? <CheckCircle2 size={18} /> : <CheckCircle2 size={18} />)}
-          {required ? "Save Profile & Launch Dashboard" : "Update Profile"}
+          {!busy && <CheckCircle2 size={18} />}
+          {required ? t("profile.saveLaunch") : t("profile.updateProfile")}
         </LoadingButton>
       </form>
 
@@ -4857,65 +5723,65 @@ function Profile({
         <article className="panel" style={{ padding: "22px 24px", marginTop: "24px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
             <h2 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <TrendingUp size={18} color="#0d9488" /> Business Statistics &amp; Analytics
+              <TrendingUp size={18} color="#0d9488" /> {t("profile.statsTitle")}
             </h2>
-            <span className="pill success" style={{ fontSize: "11px" }}>Live Overview</span>
+            <span className="pill success" style={{ fontSize: "11px" }}>{t("profile.liveOverview")}</span>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "12px" }}>
             <div style={{ background: "#f0fdf4", padding: "12px 14px", borderRadius: "10px", border: "1px solid #bbf7d0" }}>
-              <span style={{ fontSize: "11px", color: "#15803d", display: "block", fontWeight: "600" }}>Total Net Profit</span>
-              <strong style={{ fontSize: "17px", color: "#15803d" }}>BDT {money(data.stats?.totalProfit || 0)}</strong>
+              <span style={{ fontSize: "11px", color: "#15803d", display: "block", fontWeight: "600" }}>{t("profile.statNetProfit")}</span>
+              <strong style={{ fontSize: "17px", color: "#15803d" }}>{formatMoney(data.stats?.totalProfit || 0)}</strong>
             </div>
 
             <div style={{ background: "#eff6ff", padding: "12px 14px", borderRadius: "10px", border: "1px solid #bfdbfe" }}>
-              <span style={{ fontSize: "11px", color: "#1d4ed8", display: "block", fontWeight: "600" }}>Product Sales (Revenue)</span>
-              <strong style={{ fontSize: "17px", color: "#1d4ed8" }}>BDT {money(data.stats?.totalAmount || 0)}</strong>
+              <span style={{ fontSize: "11px", color: "#1d4ed8", display: "block", fontWeight: "600" }}>{t("profile.statRevenue")}</span>
+              <strong style={{ fontSize: "17px", color: "#1d4ed8" }}>{formatMoney(data.stats?.totalAmount || 0)}</strong>
             </div>
 
             <div style={{ background: "#f8fafc", padding: "12px 14px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>Products Created/Added</span>
-              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{data.stats?.totalProducts || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>{t("profile.statProducts")}</span>
+              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{formatNumber(data.stats?.totalProducts || 0)}</strong>
             </div>
 
             <div style={{ background: "#f8fafc", padding: "12px 14px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>Products Sold / Activated</span>
-              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{data.stats?.totalSales || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>{t("profile.statSold")}</span>
+              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{formatNumber(data.stats?.totalSales || 0)}</strong>
             </div>
 
             <div style={{ background: "#f8fafc", padding: "12px 14px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>QRs Generated</span>
-              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{data.stats?.totalQrs || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>{t("profile.statQrsGen")}</span>
+              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{formatNumber(data.stats?.totalQrs || 0)}</strong>
             </div>
 
             <div style={{ background: "#faf5ff", padding: "12px 14px", borderRadius: "10px", border: "1px solid #e9d5ff" }}>
-              <span style={{ fontSize: "11px", color: "#7e22ce", display: "block", fontWeight: "600" }}>QRs Activated</span>
-              <strong style={{ fontSize: "17px", color: "#7e22ce" }}>{data.stats?.activatedQrs || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#7e22ce", display: "block", fontWeight: "600" }}>{t("profile.statQrsAct")}</span>
+              <strong style={{ fontSize: "17px", color: "#7e22ce" }}>{formatNumber(data.stats?.activatedQrs || 0)}</strong>
             </div>
 
             <div style={{ background: "#fff7ed", padding: "12px 14px", borderRadius: "10px", border: "1px solid #fed7aa" }}>
-              <span style={{ fontSize: "11px", color: "#c2410c", display: "block", fontWeight: "600" }}>QRs Expired</span>
-              <strong style={{ fontSize: "17px", color: "#c2410c" }}>{data.stats?.expiredWarranties || data.stats?.expiredQrs || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#c2410c", display: "block", fontWeight: "600" }}>{t("profile.statQrsExp")}</span>
+              <strong style={{ fontSize: "17px", color: "#c2410c" }}>{formatNumber(data.stats?.expiredWarranties || data.stats?.expiredQrs || 0)}</strong>
             </div>
 
             <div style={{ background: "#fff7ed", padding: "12px 14px", borderRadius: "10px", border: "1px solid #fed7aa" }}>
-              <span style={{ fontSize: "11px", color: "#c2410c", display: "block", fontWeight: "600" }}>Returns</span>
-              <strong style={{ fontSize: "17px", color: "#c2410c" }}>{data.stats?.totalReturns || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#c2410c", display: "block", fontWeight: "600" }}>{t("profile.statReturns")}</span>
+              <strong style={{ fontSize: "17px", color: "#c2410c" }}>{formatNumber(data.stats?.totalReturns || 0)}</strong>
             </div>
 
             <div style={{ background: "#f8fafc", padding: "12px 14px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
-              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>Available QRs</span>
-              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{data.stats?.availableQr || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#64748b", display: "block", fontWeight: "600" }}>{t("profile.statQrsAvail")}</span>
+              <strong style={{ fontSize: "17px", color: "#0f172a" }}>{formatNumber(data.stats?.availableQr || 0)}</strong>
             </div>
 
             <div style={{ background: "#f0fdf4", padding: "12px 14px", borderRadius: "10px", border: "1px solid #bbf7d0" }}>
-              <span style={{ fontSize: "11px", color: "#15803d", display: "block", fontWeight: "600" }}>Active Warranties</span>
-              <strong style={{ fontSize: "17px", color: "#15803d" }}>{data.stats?.activeWarranties || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#15803d", display: "block", fontWeight: "600" }}>{t("profile.statActiveWarr")}</span>
+              <strong style={{ fontSize: "17px", color: "#15803d" }}>{formatNumber(data.stats?.activeWarranties || 0)}</strong>
             </div>
 
             <div style={{ background: "#fff7ed", padding: "12px 14px", borderRadius: "10px", border: "1px solid #fed7aa" }}>
-              <span style={{ fontSize: "11px", color: "#c2410c", display: "block", fontWeight: "600" }}>Expired Warranties</span>
-              <strong style={{ fontSize: "17px", color: "#c2410c" }}>{data.stats?.expiredWarranties || 0}</strong>
+              <span style={{ fontSize: "11px", color: "#c2410c", display: "block", fontWeight: "600" }}>{t("profile.statExpiredWarr")}</span>
+              <strong style={{ fontSize: "17px", color: "#c2410c" }}>{formatNumber(data.stats?.expiredWarranties || 0)}</strong>
             </div>
           </div>
         </article>
@@ -4925,10 +5791,10 @@ function Profile({
         <div className="notifications-header-wrap">
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <h2 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <Bell size={18} color="#0d9488" /> Messages from WarQ
+              <Bell size={18} color="#0d9488" /> {t("profile.messagesTitle")}
             </h2>
             {unreadCount > 0 && (
-              <span className="notifications-count-badge">{unreadCount} new</span>
+              <span className="notifications-count-badge">{t("profile.unreadBadge", { count: formatNumber(unreadCount) })}</span>
             )}
           </div>
           {data.notifications?.length > 0 && onClearNotifications && (
@@ -4936,9 +5802,9 @@ function Profile({
               type="button"
               className="clear-all-notif-btn"
               onClick={onClearNotifications}
-              title="Delete all notifications"
+              title={t("profile.clearAllTitle")}
             >
-              <Trash2 size={12} /> Clear all
+              <Trash2 size={12} /> {t("common.clearAll")}
             </button>
           )}
         </div>
@@ -4955,13 +5821,13 @@ function Profile({
                 <div className="notification-card-top">
                   <h3 className="notification-card-title">
                     {!note.readAt && <span className="pulse-dot" style={{ flexShrink: 0 }}></span>}
-                    {note.title || "Notification"}
+                    {note.title || t("profile.notificationFallbackTitle")}
                   </h3>
                   {onDeleteNotification && (
                     <button
                       type="button"
                       className="notification-del-btn"
-                      title="Delete notification"
+                      title={t("profile.deleteNotification")}
                       onClick={(e) => {
                         e.stopPropagation();
                         onDeleteNotification(note.id);
@@ -4973,9 +5839,9 @@ function Profile({
                 </div>
                 <p className="notification-card-body">{note.message}</p>
                 <div className="notification-card-footer">
-                  <span>{dateTimeWithDay(note.createdAt)}</span>
+                  <span>{formatDateWithDay(note.createdAt)}</span>
                   <span className={note.readAt ? "pill neutral" : "pill success"} style={{ fontSize: "10px", padding: "2px 8px" }}>
-                    {note.readAt ? "Read" : "New"}
+                    {note.readAt ? t("profile.read") : t("profile.newBadge")}
                   </span>
                 </div>
               </div>
@@ -4984,8 +5850,8 @@ function Profile({
         ) : (
           <Empty
             Icon={Bell}
-            title="No notifications"
-            text="Admin messages and system announcements will appear here."
+            title={t("profile.noNotifications")}
+            text={t("profile.noNotificationsText")}
           />
         )}
       </article>
@@ -5001,6 +5867,7 @@ function NotificationsView({
   onClearNotifications,
   busy,
 }) {
+  const { t, formatNumber, formatDateWithDay } = useI18n();
   const [filter, setFilter] = useState("all");
   const notifications = useMemo(() => data?.notifications || [], [data?.notifications]);
   const unreadCount = useMemo(
@@ -5019,19 +5886,19 @@ function NotificationsView({
     <section className="page notifications-page">
       <div className="page-title row-title">
         <div>
-          <span className="eyebrow">SYSTEM &amp; ACCOUNT NOTIFICATIONS</span>
+          <span className="eyebrow">{t("notifications.eyebrow")}</span>
           <h1 style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span>Notifications</span>
+            <span>{t("notifications.title")}</span>
             {unreadCount > 0 && (
-              <span className="notifications-count-badge">{unreadCount} new</span>
+              <span className="notifications-count-badge">{t("profile.unreadBadge", { count: formatNumber(unreadCount) })}</span>
             )}
           </h1>
-          <p>System updates, alerts, announcements, and messages from WarQ.</p>
+          <p>{t("notifications.subtitle")}</p>
         </div>
         <div className="row-actions" style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
           {onBack && (
             <button type="button" className="secondary-button" onClick={onBack}>
-              Back to Dashboard
+              {t("common.backToDashboard")}
             </button>
           )}
         </div>
@@ -5045,35 +5912,35 @@ function NotificationsView({
               className={`filter-pill ${filter === "all" ? "active" : ""}`}
               onClick={() => setFilter("all")}
             >
-              All <span className="pill-count">{notifications.length}</span>
+              {t("common.all")} <span className="pill-count">{formatNumber(notifications.length)}</span>
             </button>
             <button
               type="button"
               className={`filter-pill ${filter === "unread" ? "active" : ""}`}
               onClick={() => setFilter("unread")}
             >
-              Unread <span className="pill-count">{unreadCount}</span>
+              {t("notifications.unread")} <span className="pill-count">{formatNumber(unreadCount)}</span>
             </button>
             <button
               type="button"
               className={`filter-pill ${filter === "read" ? "active" : ""}`}
               onClick={() => setFilter("read")}
             >
-              Read <span className="pill-count">{readCount}</span>
+              {t("profile.read")} <span className="pill-count">{formatNumber(readCount)}</span>
             </button>
             {onClearNotifications && (
               <button
                 type="button"
                 className="clear-all-notif-btn"
                 onClick={() => {
-                  if (window.confirm("Are you sure you want to clear all notifications?")) {
+                  if (window.confirm(t("notifications.confirmClear"))) {
                     onClearNotifications();
                   }
                 }}
-                title="Delete all notifications"
+                title={t("profile.clearAllTitle")}
               >
                 <Trash2 size={13} />
-                <span>Clear all</span>
+                <span>{t("common.clearAll")}</span>
               </button>
             )}
           </div>
@@ -5087,12 +5954,12 @@ function NotificationsView({
                 className={`notification-card ${!note.readAt ? "unread" : ""}`}
                 onClick={() => !note.readAt && onRead?.(note.id)}
                 style={{ cursor: !note.readAt ? "pointer" : "default" }}
-                title={!note.readAt ? "Click to mark as read" : undefined}
+                title={!note.readAt ? t("notifications.markRead") : undefined}
               >
                 <div className="notification-card-top">
                   <h3 className="notification-card-title">
                     {!note.readAt && <span className="pulse-dot" style={{ flexShrink: 0 }}></span>}
-                    <span>{note.title || "Notification"}</span>
+                    <span>{note.title || t("profile.notificationFallbackTitle")}</span>
                   </h3>
                   <div className="notification-card-actions">
                     {!note.readAt && onRead && (
@@ -5103,17 +5970,17 @@ function NotificationsView({
                           e.stopPropagation();
                           onRead(note.id);
                         }}
-                        title="Mark as read"
+                        title={t("notifications.markRead")}
                       >
                         <Check size={13} />
-                        <span>Mark read</span>
+                        <span>{t("notifications.markRead")}</span>
                       </button>
                     )}
                     {onDeleteNotification && (
                       <button
                         type="button"
                         className="notification-del-btn"
-                        title="Delete notification"
+                        title={t("profile.deleteNotification")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onDeleteNotification(note.id);
@@ -5126,12 +5993,12 @@ function NotificationsView({
                 </div>
                 <p className="notification-card-body">{note.message}</p>
                 <div className="notification-card-footer">
-                  <span>{dateTimeWithDay(note.createdAt)}</span>
+                  <span>{formatDateWithDay(note.createdAt)}</span>
                   <span
                     className={note.readAt ? "pill neutral" : "pill success"}
                     style={{ fontSize: "10px", padding: "2px 8px" }}
                   >
-                    {note.readAt ? "Read" : "New"}
+                    {note.readAt ? t("profile.read") : t("profile.newBadge")}
                   </span>
                 </div>
               </div>
@@ -5142,17 +6009,17 @@ function NotificationsView({
             Icon={filter === "unread" ? CheckCircle2 : Bell}
             title={
               filter === "unread"
-                ? "No unread notifications"
+                ? t("notifications.noUnreadTitle")
                 : filter === "read"
-                  ? "No read notifications"
-                  : "No notifications"
+                  ? t("notifications.noReadTitle")
+                  : t("profile.noNotifications")
             }
             text={
               filter === "unread"
-                ? "You are all caught up! There are no unread notifications."
+                ? t("notifications.noUnreadText")
                 : filter === "read"
-                  ? "None of your notifications have been marked as read yet."
-                  : "Admin messages, announcements, and system alerts will appear here."
+                  ? t("notifications.noReadText")
+                  : t("profile.noNotificationsText")
             }
           />
         )}
@@ -6484,7 +7351,7 @@ return (
       <strong className="manage-sub-box-title">Sticker order history</strong>
       {history.length > 10 ? (
         <div className="data-toolbar data-toolbar-compact manage-history-toolbar">
-          <DataSearchInput
+          <SearchBar
             value={query}
             onChange={setQuery}
             placeholder="Search orders (status, date, amount...)"
@@ -6693,6 +7560,8 @@ function Admin({ data, run, refresh, onPrintSheets, onDownloadQrs, busy, tab, se
     );
   }, [data.qrs, validUserIds]);
 
+  // Demo seam: the production console hands claims to the server-side support
+  // queue. The static demo keeps its own claim list and review actions.
   const adminClaims = useMemo(() => {
     const list = Array.isArray(data.claims) ? data.claims : [];
     return [...list].sort((a, b) =>
@@ -7070,6 +7939,7 @@ function Admin({ data, run, refresh, onPrintSheets, onDownloadQrs, busy, tab, se
           )}
         </article>
       )}
+      {tab === "support" && <AdminSupportPanel busy={busy} />}
       {tab === "claims" && (
         <article className="panel admin-list admin-claims-list">
           {adminClaims.length ? (
@@ -7083,7 +7953,7 @@ function Admin({ data, run, refresh, onPrintSheets, onDownloadQrs, busy, tab, se
                     </span>
                   </div>
                   <div className="access-request-details">
-                    <span><UserRound size={13} /> {claim.customerName || "Customer"} {claim.customerPhone ? `· ${claim.customerPhone}` : ""}</span>
+                    <span><UserRound size={13} /> {claim.customerName || "Customer"} {claim.customerPhone ? `\u00b7 ${claim.customerPhone}` : ""}</span>
                     {claim.customerEmail ? <span><Mail size={13} /> {claim.customerEmail}</span> : null}
                     <span><Clock size={13} /> Raised {dateTime(claim.createdAt)}</span>
                     <span><ClipboardList size={13} /> {claim.category || "repair"}</span>
@@ -7122,7 +7992,6 @@ function Admin({ data, run, refresh, onPrintSheets, onDownloadQrs, busy, tab, se
           )}
         </article>
       )}
-      {tab === "support" && <AdminSupportPanel busy={busy} />}
       {tab === "pricing" && (
         <div className="admin-pricing-grid">
           <article className="panel form-panel">
@@ -7581,6 +8450,7 @@ function useDisableNumberWheel() {
 }
 
 function App() {
+  const { t, setLang, formatError } = useI18n();
   const initialRoute = parseAppRoute();
   const [user, setUser] = useState(undefined),
     [data, setData] = useState(null),
@@ -7594,8 +8464,15 @@ function App() {
     [scannerOpen, setScannerOpen] = useState(false),
     [printData, setPrintData] = useState(null),
     [reportRange, setReportRange] = useState(() => defaultRange()),
+    [rankingsSort, setRankingsSort] = useState("units"),
     [sessionError, setSessionError] = useState(""),
-    [booting, setBooting] = useState(false);
+    [booting, setBooting] = useState(false),
+    [loadingWorkspace, setLoadingWorkspace] = useState(false),
+    [workspaceError, setWorkspaceError] = useState(""),
+    [catalogState, setCatalogState] = useState(() => ({ query: "", sort: "revenue", cats: [] })),
+    [loadingPeriod, setLoadingPeriod] = useState(false),
+    [salesReloadToken, setSalesReloadToken] = useState(0),
+    [supportActiveCount, setSupportActiveCount] = useState(0);
   const unreadCount = useMemo(
     () => (data?.notifications || []).filter((note) => !note.readAt).length,
     [data?.notifications],
@@ -7603,13 +8480,153 @@ function App() {
   const refreshRef = useRef(null);
   const navReadyRef = useRef(false);
   const bootRequestRef = useRef(0);
-  const refresh = async ({ fresh = true } = {}) => {
-    const next = await api.dashboard(fresh ? { fresh: true } : {});
-    setData(next);
+  const periodRequestRef = useRef(0);
+  const bootedUidRef = useRef("");
+  const workspaceHydratedRef = useRef(false);
+  const workspacePromiseRef = useRef(null);
+  const dashboardScrollRef = useRef(0);
+  const pendingScrollRestoreRef = useRef(null);
+  const dataRef = useRef(null);
+  dataRef.current = data;
+  const reportRangeRef = useRef(reportRange);
+  reportRangeRef.current = reportRange;
+
+  const mergeSummaryData = (prev, summary) => ({
+    ...(prev || {}),
+    ...summary,
+    qrs: prev?.qrs || [],
+    sales: prev?.sales || [],
+    requests: prev?.requests || [],
+    groups: prev?.groups || [],
+    summaryOnly: prev ? prev.summaryOnly !== false : true,
+  });
+
+  const syncUserLanguage = (u) => {
+    if (u?.language === "bn" || u?.language === "en") {
+      setLang(u.language, u.uid || "");
+    }
+  };
+
+  const refresh = async ({ fresh = true, forceFull = false } = {}) => {
+    const periodBounds = rangeDateBounds(reportRangeRef.current);
+    const needFull = forceFull || workspaceHydratedRef.current;
+    if (!needFull) {
+      const summary = await api.dashboardSummary({ ...periodBounds, fresh });
+      syncUserLanguage(summary?.user);
+      let combined;
+      setData((prev) => {
+        combined = mergeSummaryData(prev, summary);
+        return combined;
+      });
+      setSessionError("");
+      return combined || summary;
+    }
+    const [full, summary] = await Promise.all([
+      api.dashboard(fresh ? { fresh: true } : {}),
+      api.dashboardSummary({ ...periodBounds, fresh }),
+    ]);
+    syncUserLanguage(full?.user || summary?.user);
+    const combined = {
+      ...full,
+      ...summary,
+      qrs: full?.qrs || [],
+      sales: full?.sales || [],
+      requests: full?.requests || [],
+      groups: full?.groups || [],
+      summaryOnly: false,
+    };
+    workspaceHydratedRef.current = true;
+    setData(combined);
     setSessionError("");
-    return next;
+    return combined;
   };
   refreshRef.current = () => refresh({ fresh: false });
+
+  const ensureWorkspaceData = async () => {
+    if (workspaceHydratedRef.current || !dataRef.current?.summaryOnly) {
+      return dataRef.current;
+    }
+    if (workspacePromiseRef.current) return workspacePromiseRef.current;
+    setLoadingWorkspace(true);
+    setWorkspaceError("");
+    const work = refresh({ fresh: false, forceFull: true })
+      .catch((error) => {
+        setWorkspaceError(formatError(error) || errorText(error));
+        return null;
+      })
+      .finally(() => {
+        workspacePromiseRef.current = null;
+        setLoadingWorkspace(false);
+      });
+    workspacePromiseRef.current = work;
+    return work;
+  };
+
+  useEffect(() => {
+    if (!data?.summaryOnly) return;
+    if (view === "qrs" || view === "requests" || Boolean(product) || scannerOpen) {
+      void ensureWorkspaceData();
+    }
+  }, [data?.summaryOnly, view, Boolean(product), scannerOpen]);
+
+  useEffect(() => {
+    if (product) return undefined;
+    const target = pendingScrollRestoreRef.current;
+    if (target == null) return undefined;
+    pendingScrollRestoreRef.current = null;
+    const raf = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: target, behavior: "auto" });
+      });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [product]);
+
+  const handleReportRangeChange = async (nextRange, { forceSummary = false } = {}) => {
+    setReportRange(nextRange);
+    reportRangeRef.current = nextRange;
+    if (!dataRef.current?.user) return;
+    if (!forceSummary && view !== "dashboard") return;
+    const reqId = ++periodRequestRef.current;
+    setLoadingPeriod(true);
+    try {
+      const summary = await api.dashboardSummary({
+        ...rangeDateBounds(nextRange),
+        fresh: false,
+      });
+      if (reqId !== periodRequestRef.current) return;
+      setData((prev) => (prev ? mergeSummaryData(prev, summary) : prev));
+    } catch (error) {
+      if (reqId === periodRequestRef.current) {
+        setToast({ message: formatError(error) || errorText(error), type: "error" });
+      }
+    } finally {
+      if (reqId === periodRequestRef.current) {
+        setLoadingPeriod(false);
+      }
+    }
+  };
+
+  const handleLanguageChange = async (nextLang) => {
+    const normalized = nextLang === "bn" ? "bn" : "en";
+    const uid = dataRef.current?.user?.uid || "";
+    setLang(normalized, uid);
+    setData((prev) =>
+      prev?.user ? { ...prev, user: { ...prev.user, language: normalized } } : prev,
+    );
+    try {
+      const res = await api.updateLanguage(normalized);
+      if (res?.user) {
+        setData((prev) => (prev ? { ...prev, user: res.user } : prev));
+      }
+      setToast({
+        message: normalized === "bn" ? "ভাষা পরিবর্তন সংরক্ষণ করা হয়েছে।" : "Language updated.",
+        type: "success",
+      });
+    } catch (error) {
+      setToast({ message: formatError(error) || errorText(error), type: "error" });
+    }
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -7625,6 +8642,7 @@ function App() {
     const applyRoute = () => {
       const route = parseAppRoute();
       if (route.admin) return;
+      // Demo seam: the sandbox checkout is a demo-only route.
       if (route.sandbox) {
         setSandboxId(route.sandbox);
         return;
@@ -7661,6 +8679,14 @@ function App() {
     };
   }, []);
 
+  // Demo seam: keep the printed QR payloads in step with the local database so
+  // a scan still resolves after the in-browser database has been reset.
+  useEffect(() => {
+    const rows = data?.qrs;
+    if (!Array.isArray(rows) || !rows.length) return;
+    registerQrRecords(rows);
+  }, [data?.qrs]);
+
   useEffect(() => {
     if (!user || !data?.user || !profileComplete(data.user)) return;
     if (scanCode()) return;
@@ -7671,12 +8697,6 @@ function App() {
       navReadyRef.current = true;
     }
   }, [user?.uid, data?.user?.uid, view, Boolean(product)]);
-
-  useEffect(() => {
-    const rows = data?.qrs;
-    if (!Array.isArray(rows) || !rows.length) return;
-    registerQrRecords(rows);
-  }, [data?.qrs]);
 
   const handlePrintSheets = (qrs, title) => {
     if (!qrs || !qrs.length) {
@@ -7700,7 +8720,8 @@ function App() {
     run(async () => {
       await api.returnSale(payload);
       await refresh();
-    }, "Product marked as returned. Sale totals and warranty were updated.");
+      setSalesReloadToken((x) => x + 1);
+    }, t("sales.saleReturnedToast"));
   const syncScannedQr = async (qr) => {
     const latest = await refresh();
     const key = qrProductKey(qr);
@@ -7717,9 +8738,34 @@ function App() {
       if (notice) setToast({ message: notice, type: "success" });
       return result;
     } catch (error) {
-      setToast({ message: errorText(error), type: "error" });
+      setToast({ message: formatError(error) || errorText(error), type: "error" });
     } finally {
       setBusy(false);
+    }
+  };
+  // Optional profile picture with progress & direct state sync (no extra full refresh needed)
+  const saveProfileImage = async (profileImageDataUrl, onProgress) => {
+    setToast(null);
+    try {
+      const res = await api.updateProfileImage({ profileImageDataUrl }, { onProgress });
+      const updatedUser = res?.user || { ...(dataRef.current?.user || {}), photoUrl: profileImageDataUrl };
+      setData((prev) => (prev ? { ...prev, user: updatedUser } : prev));
+      setToast({ message: t("profile.photoUpdated"), type: "success" });
+    } catch (error) {
+      setToast({ message: formatError(error) || errorText(error), type: "error" });
+      throw error;
+    }
+  };
+  const removeProfileImage = async () => {
+    setToast(null);
+    try {
+      const res = await api.updateProfileImage({ remove: true });
+      const updatedUser = res?.user || { ...(dataRef.current?.user || {}), photoUrl: "" };
+      setData((prev) => (prev ? { ...prev, user: updatedUser } : prev));
+      setToast({ message: t("profile.photoRemoved"), type: "success" });
+    } catch (error) {
+      setToast({ message: formatError(error) || errorText(error), type: "error" });
+      throw error;
     }
   };
   const startRegistration = async ({ email, password }) => {
@@ -7746,45 +8792,61 @@ function App() {
   };
   const initialize = async (current, { force = false } = {}) => {
     if (!current?.emailVerified) return;
+    if (!force && bootedUidRef.current === current.uid && dataRef.current?.user) {
+      return;
+    }
     const requestId = ++bootRequestRef.current;
     setBooting(true);
     setSessionError("");
     let lastError = null;
     try {
-      await reloadUser(current);
-      const activeUser = auth.currentUser || current;
-      if (!activeUser?.emailVerified) return;
-      await activeUser.getIdToken(true);
-      // Dashboard already ensures the user profile exists; avoid a second auth/API round-trip.
+      const periodBounds = rangeDateBounds(reportRangeRef.current);
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
-          const next = await api.dashboard({ fresh: attempt === 0 });
+          const summary = await api.dashboardSummary({
+            ...periodBounds,
+            fresh: Boolean(force && attempt === 0),
+          });
           if (requestId !== bootRequestRef.current) return;
-          setData(next);
+          bootedUidRef.current = current.uid;
+          syncUserLanguage(summary?.user);
+          setData((prev) => mergeSummaryData(force ? null : prev, summary));
           setSessionError("");
           lastError = null;
           break;
         } catch (error) {
           lastError = error;
+          if (
+            attempt === 0 &&
+            (error?.code === "unauthenticated" || error?.code === "failed-precondition")
+          ) {
+            try {
+              await reloadUser(current);
+              const refreshed = auth.currentUser || current;
+              if (!refreshed?.emailVerified) return;
+              await refreshed.getIdToken(true);
+              continue;
+            } catch {}
+          }
           const retryable =
             error?.code === "server/connection-failed" ||
             error?.code === "resource-exhausted" ||
             error?.code === "server/timeout" ||
             /quota exceeded|temporarily unavailable|Failed to fetch/i.test(String(error?.message || ""));
           if (!retryable || attempt === 2) break;
-          await new Promise((resolve) => window.setTimeout(resolve, 1000 * (attempt + 1)));
+          await new Promise((resolve) => window.setTimeout(resolve, 900 * (attempt + 1)));
         }
       }
       if (lastError) {
         if (requestId !== bootRequestRef.current) return;
-        const message = errorText(lastError);
+        const message = formatError(lastError) || errorText(lastError);
         setSessionError(message);
         setToast({ message, type: "error" });
         if (force) setData(null);
       }
     } catch (error) {
       if (requestId !== bootRequestRef.current) return;
-      const message = errorText(error);
+      const message = formatError(error) || errorText(error);
       setSessionError(message);
       setToast({ message, type: "error" });
       if (force) setData(null);
@@ -7797,21 +8859,28 @@ function App() {
       setUser(current);
       if (!current) {
         bootRequestRef.current += 1;
+        bootedUidRef.current = "";
+        navReadyRef.current = false;
+        workspaceHydratedRef.current = false;
+        workspacePromiseRef.current = null;
         setData(null);
         setSessionError("");
         setBooting(false);
         setProduct(null);
         setFocusQrCode("");
+        if (!scanCode()) {
+          setView("dashboard");
+        }
         return;
       }
       if (!current.emailVerified) {
+        bootedUidRef.current = "";
+        workspaceHydratedRef.current = false;
         setData(null);
         setSessionError("");
         setBooting(false);
         return;
       }
-      // Keep existing dashboard visible for the same account while re-syncing.
-      // Only force a blank boot screen when we have no usable session data yet.
       initialize(current, { force: false });
     });
     const hash = () => setCode(scanCode());
@@ -7901,6 +8970,38 @@ function App() {
     });
   }, [user?.uid, data?.user?.uid]);
 
+  useEffect(() => {
+    if (!user?.uid || !data?.user || !data?.features?.supportRequests) {
+      setSupportActiveCount(0);
+      return undefined;
+    }
+    let cancelled = false;
+    const pollSupportBadge = async () => {
+      try {
+        const value = await api.supportSummary();
+        if (!cancelled) setSupportActiveCount(Math.max(0, Number(value?.activeAppointmentCount || 0)));
+      } catch {
+        // Keep the last known badge; the Support page still shows the live list.
+      }
+    };
+    const onChanged = () => {
+      void pollSupportBadge();
+    };
+    pollSupportBadge();
+    window.addEventListener("warq:support-changed", onChanged);
+    const unsubscribe = bindRealtimeSync({
+      onSync: pollSupportBadge,
+      intervalMs: 30000,
+      minGapMs: 15000,
+      syncOnFocus: true,
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("warq:support-changed", onChanged);
+      unsubscribe?.();
+    };
+  }, [user?.uid, data?.user?.uid, data?.features?.supportRequests]);
+
   // Authenticated sessions must not keep /scan/... open — that route is public-only.
   // Clear it so shopkeepers land in the normal app instead of CustomerWarranty.
   useEffect(() => {
@@ -7909,7 +9010,7 @@ function App() {
     setProduct(null);
     setFocusQrCode("");
     const onScanPath =
-      /(^|\/)scan\//i.test(window.location.pathname) ||
+      /\/scan\//i.test(window.location.pathname) ||
       /^#\/scan\//.test(window.location.hash);
     if (onScanPath) {
       window.history.replaceState(
@@ -7983,14 +9084,46 @@ function App() {
           message={sessionError}
           busy={booting || busy}
           onRetry={() => initialize(user, { force: true })}
-          onLogout={() => run(() => signOutUser())}
+          onLogout={() =>
+            run(async () => {
+              await signOutUser();
+              if (!scanCode()) {
+                window.history.replaceState({}, document.title, BASE_PATH);
+              }
+            })
+          }
         />
       );
     }
-    return <Loading />;
+    return (
+      <main className="app-shell">
+        <Header
+          user={{ name: user?.displayName || user?.email?.split("@")?.[0] || "", email: user?.email || "" }}
+          view={view}
+          navigate={() => {}}
+          onScan={() => {}}
+          onProfile={() => {}}
+          onNotifications={() => {}}
+          unreadCount={0}
+          features={{}}
+          onLogout={() =>
+            run(async () => {
+              await signOutUser();
+              if (!scanCode()) {
+                window.history.replaceState({}, document.title, BASE_PATH);
+              }
+            })
+          }
+        />
+        <div className="app-content">
+          <DashboardSkeleton />
+        </div>
+      </main>
+    );
   }
   // Brief guard while the effect above clears a leftover /scan/... route.
   if (code) return <Loading />;
+  // Demo seam: sandbox checkout and the customer-portal role are demo-only flows.
   if (sandboxId) {
     return (
       <main className="app-shell no-bottom-nav">
@@ -8012,12 +9145,7 @@ function App() {
     );
   }
   if (data.user.role === "customer") {
-    return (
-      <CustomerPortal
-        user={data.user}
-        onLogout={() => run(() => signOutUser())}
-      />
-    );
+    return <CustomerPortal user={data.user} onLogout={() => run(() => signOutUser())} />;
   }
   if (!profileComplete(data.user))
     return (
@@ -8035,7 +9163,14 @@ function App() {
             setFocusQrCode("");
           }}
           unreadCount={unreadCount}
-          onLogout={() => run(() => signOutUser())}
+          onLogout={() =>
+            run(async () => {
+              await signOutUser();
+              if (!scanCode()) {
+                window.history.replaceState({}, document.title, BASE_PATH);
+              }
+            })
+          }
         />
         <div className="app-content">
           {toast && (
@@ -8053,6 +9188,7 @@ function App() {
             data={data}
             required
             busy={busy}
+            onLanguageChange={handleLanguageChange}
             onSave={(form) =>
               run(async () => {
                 const res = await api.updateProfile(form);
@@ -8070,11 +9206,13 @@ function App() {
                 setProduct(null);
                 setFocusQrCode("");
                 replaceAppRoute("dashboard");
-              }, "Business profile saved. QR features are now available.")
+              }, t("profile.profileSaved"))
             }
+            onPhotoSave={saveProfileImage}
+            onPhotoRemove={removeProfileImage}
             onRead={(id) => run(async () => { await api.markNotificationRead(id); await refresh(); })}
-            onDeleteNotification={(id) => run(async () => { await api.deleteNotification(id); await refresh(); }, "Notification deleted.")}
-            onClearNotifications={() => run(async () => { await api.clearNotifications(); await refresh(); }, "All notifications cleared.")}
+            onDeleteNotification={(id) => run(async () => { await api.deleteNotification(id); await refresh(); }, t("notifications.deletedToast"))}
+            onClearNotifications={() => run(async () => { await api.clearNotifications(); await refresh(); }, t("notifications.clearedToast"))}
           />
         </div>
       </main>
@@ -8085,24 +9223,55 @@ function App() {
     setFocusQrCode("");
     setView(target);
     pushAppRoute(target, false);
+    if (target === "qrs" || target === "requests") {
+      void ensureWorkspaceData();
+    } else if (target === "dashboard" && dataRef.current?.user) {
+      const bounds = rangeDateBounds(reportRangeRef.current);
+      const curr = dataRef.current?.period || {};
+      if ((bounds.fromDate || null) !== (curr.fromDate || null) || (bounds.toDate || null) !== (curr.toDate || null)) {
+        void handleReportRangeChange(reportRangeRef.current, { forceSummary: true });
+      }
+    }
   };
   const openProduct = (nextProduct, scannedCode = "") => {
+    dashboardScrollRef.current = window.scrollY || window.pageYOffset || 0;
     setScannerOpen(false);
     setProduct(nextProduct);
     setFocusQrCode(scannedCode || "");
     pushAppRoute(view || "dashboard", true);
+    void ensureWorkspaceData();
+  };
+  const openSalesForProduct = (searchText = "") => {
+    setScannerOpen(false);
+    setProduct(null);
+    setFocusQrCode("");
+    setView("sales");
+    const base = "#/app/sales";
+    const target = searchText ? `${base}?q=${encodeURIComponent(searchText)}` : base;
+    window.history.pushState({ warq: true, view: "sales", product: false }, "", target);
+    window.dispatchEvent(new Event("warq:hash-filters"));
+  };
+  const openRankings = (sort = "units") => {
+    setRankingsSort(sort);
+    navigation("products");
   };
   const closeProduct = () => {
+    pendingScrollRestoreRef.current = dashboardScrollRef.current;
     setProduct(null);
     setFocusQrCode("");
     replaceAppRoute(view || "dashboard", false);
   };
   const page = product ? (
     <EnrichedProductDetail
+      key={product.id}
       product={product}
       data={data}
       focusQrCode={focusQrCode}
+      loadingWorkspace={loadingWorkspace}
+      workspaceError={workspaceError}
+      onRetryWorkspace={() => void ensureWorkspaceData()}
       onClose={closeProduct}
+      onOpenSales={openSalesForProduct}
       onPrintSheets={handlePrintSheets}
       onPrintSingle={handlePrintSingle}
       onDownloadQrs={handleDownloadQrs}
@@ -8131,10 +9300,11 @@ function App() {
     activeAccess(data.user) ? (
       <Requests
         data={data}
+        loadingWorkspace={loadingWorkspace}
         onCreate={(form) =>
           run(async () => {
             await api.createRequest(form);
-            await refresh();
+            await refresh({ fresh: true, forceFull: true });
           }, "QR request submitted.")
         }
         onPay={(payment) =>
@@ -8182,10 +9352,12 @@ function App() {
     <InventoryFolders
       data={data}
       busy={busy}
+      loadingWorkspace={loadingWorkspace}
       onSell={(qrCode, saleDetails) =>
         run(async () => {
           await api.recordSale({ code: qrCode, ...saleDetails });
           await refresh();
+          setSalesReloadToken((x) => x + 1);
         }, "Sale recorded, QR activated, and warranty countdown started.")
       }
       onAddToFolder={(group, addition) =>
@@ -8195,9 +9367,15 @@ function App() {
           const productNames = [...new Set(groupQrs.map((qr) => qr.productName).filter(Boolean))];
           const source = groupQrs.find((qr) => qr.productName === productNames[0]) || groupQrs[0];
           if (!source) throw new Error("The selected product is no longer available in this folder.");
-          await api.createRequest({ targetGroupId: group.id, shopName: group.shopName || source.shopName || data.user.shopName, shopAddress: group.shopAddress || source.shopAddress || data.user.shopAddress, products: [{ productName: source.productName, productModel: source.productModel || group.productModel || "", brandName: source.brandName || group.brandName || "", quantity: addition.quantity, defaultPrice: source.defaultPrice ?? "", costPrice: source.costPrice ?? "", warrantyDuration: source.warrantyDuration || {}, notes: source.notes || "" }], fulfillment: "digital" });
+          await api.createRequest({ targetGroupId: group.id, shopName: group.shopName || source.shopName || data.user.shopName, shopAddress: group.shopAddress || source.shopAddress || data.user.shopAddress, products: [{ productName: source.productName, productModel: source.productModel || group.productModel || "", brandName: source.brandName || group.brandName || "", category: source.category || group.category || "general_retail", productImageUrl: source.productImageUrl || group.productImageUrl || "", warrantyTerms: source.warrantyTerms || group.warrantyTerms || "", quantity: addition.quantity, defaultPrice: source.defaultPrice ?? "", costPrice: source.costPrice ?? "", warrantyDuration: source.warrantyDuration || {}, notes: source.notes || "" }], fulfillment: "digital" });
           await refresh();
         }, "Additional QR codes are being generated in this folder.")
+      }
+      onUpdateImage={(groupId, payload) =>
+        run(async () => {
+          await api.updateProductImage({ groupId, ...payload });
+          await refresh();
+        }, "Product photo updated for every QR in this folder.")
       }
       onDeleteQr={(qrCode) =>
         run(async () => {
@@ -8224,16 +9402,41 @@ function App() {
       onReturnSale={handleReturnSale}
     />
   ) : view === "sales" ? (
-    <Sales data={data} onReturnSale={handleReturnSale} />
+    <Sales
+      data={data}
+      onReturnSale={handleReturnSale}
+      reloadToken={salesReloadToken}
+    />
   ) : view === "report" ? (
     <ReportPage
       data={data}
       range={reportRange}
+      onChangeRange={handleReportRangeChange}
+      onBack={() => navigation("dashboard")}
+      onViewRankings={openRankings}
+    />
+  ) : view === "products" ? (
+    <TopProductsView
+      range={reportRange}
       onChangeRange={setReportRange}
       onBack={() => navigation("dashboard")}
+      initialSort={rankingsSort}
     />
   ) : view === "chat" ? (
-    <ChatBoard onBack={() => navigation("dashboard")} />
+    <ChatBoard
+      businessAssistantEnabled={Boolean(data?.features?.businessAssistant)}
+      onBack={() => navigation("dashboard")}
+    />
+  ) : view === "ai" ? (
+    <ChatBoard
+      businessAssistantEnabled={Boolean(data?.features?.businessAssistant)}
+      onBack={() => navigation("dashboard")}
+    />
+  ) : view === "support" ? (
+    <WarrantySupportAdmin
+      onBack={() => navigation("dashboard")}
+      riskFlagsEnabled={Boolean(data?.features?.riskFlags)}
+    />
   ) : view === "notifications" ? (
     <NotificationsView
       data={data}
@@ -8249,19 +9452,20 @@ function App() {
         run(async () => {
           await api.deleteNotification(id);
           await refresh();
-        }, "Notification deleted.")
+        }, t("notifications.deletedToast"))
       }
       onClearNotifications={() =>
         run(async () => {
           await api.clearNotifications();
           await refresh();
-        }, "All notifications cleared.")
+        }, t("notifications.clearedToast"))
       }
     />
   ) : view === "profile" ? (
     <Profile
       data={data}
       busy={busy}
+      onLanguageChange={handleLanguageChange}
       onSave={(form) =>
         run(async () => {
           const res = await api.updateProfile(form);
@@ -8276,8 +9480,10 @@ function App() {
             setData(latest);
           }
           navigation("dashboard");
-        }, "Business profile saved. QR features are now available.")
+        }, t("profile.profileSaved"))
       }
+      onPhotoSave={saveProfileImage}
+      onPhotoRemove={removeProfileImage}
       onRead={(id) =>
         run(async () => {
           await api.markNotificationRead(id);
@@ -8288,13 +9494,13 @@ function App() {
         run(async () => {
           await api.deleteNotification(id);
           await refresh();
-        }, "Notification deleted.")
+        }, t("notifications.deletedToast"))
       }
       onClearNotifications={() =>
         run(async () => {
           await api.clearNotifications();
           await refresh();
-        }, "All notifications cleared.")
+        }, t("notifications.clearedToast"))
       }
     />
   ) : (
@@ -8303,14 +9509,30 @@ function App() {
       navigate={navigation}
       onOpenProduct={openProduct}
       reportRange={reportRange}
-      onReportRangeChange={setReportRange}
+      onReportRangeChange={handleReportRangeChange}
+      loadingPeriod={loadingPeriod}
       onOpenReport={() => navigation("report")}
+      onViewRankings={openRankings}
       onReturnSale={handleReturnSale}
+      catalogState={catalogState}
+      onCatalogStateChange={setCatalogState}
+      primitives={{
+        SaleRow,
+        UserAccessStatusCard,
+        SearchBar,
+        DataToolbarSelect,
+        Pagination,
+        Empty,
+        useDebouncedValue,
+        usePagedList,
+        activeAccess,
+        warrantyText,
+      }}
     />
   );
   return (
     <main className={`app-shell ${view === "chat" ? "is-chat-fullscreen" : ""}`}>
-      <GlobalBusyOverlay busy={busy} label="Processing…" />
+      <GlobalBusyOverlay busy={busy} label={t("common.processing")} />
       {view !== "chat" ? (
         <Header
           user={data.user}
@@ -8327,7 +9549,16 @@ function App() {
           onProfile={() => navigation("profile")}
           onNotifications={() => navigation("notifications")}
           unreadCount={unreadCount}
-          onLogout={() => run(() => signOutUser())}
+          features={data.features || {}}
+          supportActiveCount={supportActiveCount}
+          onLogout={() =>
+            run(async () => {
+              await signOutUser();
+              if (!scanCode()) {
+                window.history.replaceState({}, document.title, BASE_PATH);
+              }
+            })
+          }
         />
       ) : null}
       <div className={`app-content ${view === "chat" ? "is-chat-fullscreen" : ""}`}>
@@ -8389,11 +9620,11 @@ function App() {
       {view !== "chat" ? (
       <nav className="bottom-nav">
         {[
-          ["dashboard", ShoppingBag, "Home"],
-          ["requests", PackagePlus, "Requests"],
-          ["scanner", ScanLine, "Scan"],
-          ["qrs", QrCode, "QRs"],
-          ["profile", UserRound, "Profile"],
+          ["dashboard", ShoppingBag, t("nav.home")],
+          ["requests", PackagePlus, t("nav.requests")],
+          ["scanner", ScanLine, t("nav.scan")],
+          ["qrs", QrCode, t("nav.qrs")],
+          ["profile", UserRound, t("nav.profile")],
         ].map(([id, Icon, label]) => (
           <button
             key={id}
@@ -8430,6 +9661,9 @@ function App() {
   );
 }
 function AdminApp() {
+  // Demo seam: the production admin console is a separate bundle that provides
+  // the translator; this shared module needs the hook explicitly.
+  const { t } = useI18n();
   const [user, setUser] = useState(undefined),
     [data, setData] = useState(null),
     [busy, setBusy] = useState(false),
@@ -8437,7 +9671,6 @@ function AdminApp() {
     [printData, setPrintData] = useState(null),
     [tab, setTab] = useState("orders"),
     [booting, setBooting] = useState(false),
-    [supportNotice, setSupportNotice] = useState(""),
     [supportWaitingCount, setSupportWaitingCount] = useState(0);
   const refreshRef = useRef(null);
   const bootRequestRef = useRef(0);
@@ -8528,7 +9761,7 @@ function AdminApp() {
         const count = Number(queue.waitingCount || 0);
         if (count !== supportAlertRef.current) {
           if (count > supportAlertRef.current) {
-            setSupportNotice(`Support: ${count} user${count === 1 ? "" : "s"} waiting for admin chat.`);
+            setError(`Support: ${count} user${count === 1 ? "" : "s"} waiting for admin chat.`);
           }
           supportAlertRef.current = count;
           setSupportWaitingCount(count);
@@ -8545,11 +9778,6 @@ function AdminApp() {
       syncOnFocus: true,
     });
   }, [user?.uid, Boolean(data), tab]);
-  useEffect(() => {
-    if (!supportNotice) return undefined;
-    const timer = window.setTimeout(() => setSupportNotice(""), 9000);
-    return () => window.clearTimeout(timer);
-  }, [supportNotice]);
   const run = async (work) => {
     setBusy(true);
     setError("");
@@ -8590,7 +9818,7 @@ function AdminApp() {
   }
   return (
     <main className="app-shell no-bottom-nav">
-      <GlobalBusyOverlay busy={busy} label="Processing…" />
+      <GlobalBusyOverlay busy={busy} label={t("common.processing")} />
       <Header
         user={{ name: "Administrator" }}
         admin
@@ -8605,17 +9833,6 @@ function AdminApp() {
               <span>{error}</span>
             </div>
             <button onClick={() => setError("")} aria-label="Close notification">
-              <X size={16} />
-            </button>
-          </div>
-        )}
-        {supportNotice && (
-          <div className="toast">
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <MessageCircle size={18} />
-              <span>{supportNotice}</span>
-            </div>
-            <button onClick={() => setSupportNotice("")} aria-label="Close notification">
               <X size={16} />
             </button>
           </div>
@@ -8654,7 +9871,11 @@ function Root() {
       window.removeEventListener("popstate", sync);
     };
   }, []);
-  return admin ? <AdminApp /> : <App />;
+  return (
+    <LanguageProvider>
+      {admin ? <AdminApp /> : <App />}
+    </LanguageProvider>
+  );
 }
 class AppErrorBoundary extends React.Component {
   constructor(props) {
@@ -8682,6 +9903,7 @@ class AppErrorBoundary extends React.Component {
   }
 }
 createRoot(document.getElementById("root")).render(<AppErrorBoundary><Root /></AppErrorBoundary>);
+// Demo seam: mount the judge guide/progress shell and prepare the in-browser DB.
 mountDemoUi();
 ensureSeeded().catch((error) => {
   console.error("WarQ demo data could not be prepared.", error);

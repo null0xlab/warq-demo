@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = "warq-demo-1";
+export const SCHEMA_VERSION = "warq-demo-2";
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS system_settings (
@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
     disabled BOOLEAN DEFAULT FALSE,
     disabled_at TIMESTAMPTZ,
     banned BOOLEAN DEFAULT FALSE,
+    language VARCHAR(16) DEFAULT 'en',
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -54,6 +55,9 @@ CREATE TABLE IF NOT EXISTS qr_groups (
     brand_name VARCHAR(255),
     product_names JSONB DEFAULT '[]'::jsonb,
     product_count INT DEFAULT 1,
+    category VARCHAR(64) DEFAULT 'general_retail',
+    product_image_url TEXT,
+    warranty_terms TEXT,
     total_qrs INT DEFAULT 0,
     next_serial INT DEFAULT 0,
     shop_name VARCHAR(255),
@@ -132,6 +136,14 @@ CREATE TABLE IF NOT EXISTS qrs (
     product_name VARCHAR(255) NOT NULL,
     product_model VARCHAR(255),
     brand_name VARCHAR(255),
+    category VARCHAR(64) DEFAULT 'general_retail',
+    product_description TEXT,
+    product_image_url TEXT,
+    specifications JSONB DEFAULT '{}'::jsonb,
+    warranty_terms TEXT,
+    official_url TEXT,
+    warranty_registration_url TEXT,
+    data_source VARCHAR(16) DEFAULT 'live',
     default_price NUMERIC(12, 2),
     cost_price NUMERIC(12, 2),
     actual_price NUMERIC(12, 2),
@@ -176,6 +188,10 @@ CREATE TABLE IF NOT EXISTS sales (
     product_name VARCHAR(255) NOT NULL,
     product_model VARCHAR(255),
     brand_name VARCHAR(255),
+    category VARCHAR(64) DEFAULT 'general_retail',
+    quantity INT DEFAULT 1,
+    unit_price NUMERIC(12, 2),
+    data_source VARCHAR(16) DEFAULT 'live',
     serial INT,
     default_price NUMERIC(12, 2),
     cost_price NUMERIC(12, 2),

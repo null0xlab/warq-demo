@@ -1,0 +1,95 @@
+/*
+ * Demo-only presentation.
+ *
+ * Everything in this file belongs to the static demo extension (warranty claims
+ * raised from the public warranty page and the admin Claims tab). Keeping it out
+ * of styles.css means the production stylesheet can be synchronized verbatim.
+ */
+
+.admin-claims-list .admin-claim-row .claim-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(70, 94, 128, 0.12);
+  color: #334155;
+}
+.admin-claims-list .claim-status-submitted { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.admin-claims-list .claim-status-reviewing { background: rgba(59, 130, 246, 0.16); color: #1d4ed8; }
+.admin-claims-list .claim-status-approved { background: rgba(34, 197, 94, 0.16); color: #15803d; }
+.admin-claims-list .claim-status-resolved { background: rgba(34, 197, 94, 0.16); color: #15803d; }
+.admin-claims-list .claim-status-rejected { background: rgba(239, 68, 68, 0.16); color: #b91c1c; }
+
+.public-claim-cta { margin-top: 14px; }
+.public-claim-form {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid rgba(70, 94, 128, 0.2);
+  border-radius: 14px;
+  background: rgba(70, 94, 128, 0.04);
+}
+.public-claim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.public-claim-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+.public-claim-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.public-claim-grid label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+.public-claim-grid label.wide { grid-column: 1 / -1; }
+.public-claim-grid input,
+.public-claim-grid select,
+.public-claim-grid textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(70, 94, 128, 0.3);
+  font: inherit;
+  font-weight: 500;
+}
+.public-claim-grid textarea { resize: vertical; }
+.public-claim-error {
+  margin: 10px 0 0;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+}
+.public-claim-receipt {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: #14532d;
+}
+.public-claim-receipt p { margin: 4px 0 0; color: #334155; font-size: 13px; }
+.public-claim-receipt code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(70, 94, 128, 0.12);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
