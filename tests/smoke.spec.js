@@ -54,6 +54,21 @@ async function switchRole(page, label) {
   await expect(page.locator(".wq-panel.is-open")).toHaveCount(0);
 }
 
+async function openSignIn(page) {
+  await page.goto("/");
+  await expect(page.locator(".wq-gate")).toBeVisible({ timeout: 60000 });
+  const skip = page.getByRole("button", { name: /Skip and explore the sign-in page/i });
+  await expect(skip).toBeEnabled({ timeout: 90000 });
+  await skip.click();
+  await expect(page.locator("form.auth-form")).toBeVisible({ timeout: 30000 });
+}
+
+async function submitCredentials(page, email, password) {
+  await page.locator("form.auth-form input[type=email]").fill(email);
+  await page.locator("form.auth-form input[type=password]").fill(password);
+  await page.locator("form.auth-form button.auth-submit").click();
+}
+
 test.describe("WarQ demo smoke", () => {
   test("first screen explains WarQ and starts the demo", async ({ page }) => {
     const errors = trackErrors(page);
@@ -269,5 +284,24 @@ test.describe("demo preparation progress", () => {
       (text) => !/ERR_FAILED|Failed to load resource|Failed to fetch/i.test(text),
     );
     expect(surprising, `console errors: ${surprising.join(" | ")}`).toEqual([]);
+  });
+});
+
+test.describe("demo password sign-in", () => {
+  test("a seeded shopkeeper signs in with email and password", async ({ page }) => {
+    const errors = trackErrors(page);
+    await openSignIn(page);
+    await submitCredentials(page, "rahman@warq.demo", "warq1234");
+    await expect(page.locator("main.app-shell")).toBeVisible({ timeout: 60000 });
+    expect(errors, `console errors: ${errors.join(" | ")}`).toEqual([]);
+  });
+
+  test("the administrator email is refused with a clear message", async ({ page }) => {
+    await openSignIn(page);
+    await submitCredentials(page, "admin@warq.demo", "admin1234");
+    await expect(page.locator(".form-error")).toContainText(/administrator account/i, {
+      timeout: 30000,
+    });
+    await expect(page.locator("main.app-shell")).toHaveCount(0);
   });
 });

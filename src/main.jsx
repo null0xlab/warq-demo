@@ -256,6 +256,9 @@ const errorText = (error) =>
     "permission-denied": error?.message || "You do not have permission to perform this action.",
     "failed-precondition": error?.message,
     "auth/invalid-credential": "Invalid email or password.",
+    "auth/admin-account":
+      error?.message ||
+      "This is an administrator account. Sign in from the Admin page (open #/admin) with the Admin ID.",
     "auth/email-already-in-use": "An account already uses this email address.",
     "auth/weak-password": "Use a password with at least 8 characters.",
   })[error?.code] ||

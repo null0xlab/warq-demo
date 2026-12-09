@@ -95,20 +95,33 @@ from a clean state. The gate is never left loading forever.
 
 ## Demo credentials
 
-All seeded accounts are verified and ready to use. Password is the same unless
-noted.
+All seeded accounts are verified and ready to use.
 
-| Role | Sign in with | Password |
+**Shopkeepers and customers** sign in with the normal **email + password** form
+on the home screen (or click **Skip and explore the sign-in page** on the first
+screen):
+
+| Role | Sign in with (email) | Password |
 | --- | --- | --- |
-| Administrator | Admin ID `warq-admin` (email `admin@warq.demo`) | `admin1234` |
 | Shopkeeper — Rahman Electronics (Dhaka) | `rahman@warq.demo` | `warq1234` |
 | Shopkeeper — Chattogram Mobile Zone | `ctg@warq.demo` | `warq1234` |
 | Shopkeeper — Sylhet Home Appliance (no access) | `sylhet@warq.demo` | `warq1234` |
 | Customer — Nusrat Jahan | `nusrat@warq.demo` | `warq1234` |
 | Customer — Tanvir Ahmed | `tanvir@warq.demo` | `warq1234` |
 
+**The administrator** does not use the email form. Open the Admin sign-in page at
+`#/admin` (for example <https://null0xlab.github.io/warq-demo/#/admin>) and sign
+in with the **Admin ID**:
+
+| Role | Sign in with (Admin ID) | Password |
+| --- | --- | --- |
+| Administrator | `warq-admin` | `admin1234` |
+
 The sign-in screen and the Judge guide both show these credentials. You can also
 switch between any role from the floating **Judge guide** without signing out.
+
+If a sign-in is ever rejected, open the Judge guide and choose **Reset demo
+data** to rebuild the seeded accounts, then try again.
 
 Seeded data: 3 shops, 6 accounts, 15+ customers, 56 QR codes (40 sold across
 active / expired / no-warranty / voided states), warranty claims, chat history,

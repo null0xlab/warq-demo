@@ -297,8 +297,10 @@ export async function signInWithEmail(email, password) {
     throw error;
   }
   if (account.adminId) {
-    const error = new Error("Use the administrator sign-in form for this account.");
-    error.code = "auth/invalid-credential";
+    const error = new Error(
+      "This is an administrator account. Sign in from the Admin page (open #/admin) with the Admin ID, not the email address.",
+    );
+    error.code = "auth/admin-account";
     throw error;
   }
   writeJson(SESSION_KEY, { uid: account.uid, createdAt: new Date().toISOString() });

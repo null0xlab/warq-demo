@@ -448,8 +448,9 @@ export function DemoUi() {
             <p className="wq-fineprint">
               Seeded logins: shopkeepers <code>rahman@warq.demo</code>, <code>ctg@warq.demo</code>,{" "}
               <code>sylhet@warq.demo</code>, customers <code>nusrat@warq.demo</code>,{" "}
-              <code>tanvir@warq.demo</code> — password <code>{DEMO_PASSWORD}</code>. Administrator{" "}
-              <code>{ADMIN_ID}</code> — password <code>{ADMIN_PASSWORD}</code>.
+              <code>tanvir@warq.demo</code> — password <code>{DEMO_PASSWORD}</code>. Administrator: open
+              the Admin page (<code>#/admin</code>) and sign in with Admin ID <code>{ADMIN_ID}</code> —
+              password <code>{ADMIN_PASSWORD}</code>.
             </p>
           </div>
         </div>
