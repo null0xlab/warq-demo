@@ -1141,6 +1141,10 @@ async function getDashboardHandler(request) {
       productName: "",
       productModel: storedGroup?.productModel || qr.productModel || "",
       brandName: storedGroup?.brandName || qr.brandName || "",
+      category: storedGroup?.category || qr.category || "general_retail",
+      productImageUrl: storedGroup?.productImageUrl || qr.productImageUrl || "",
+      warrantyTerms: storedGroup?.warrantyTerms || qr.warrantyTerms || "",
+      hasWarranty: false,
       productNames: [],
       shopName: storedGroup?.shopName || qr.shopName || "",
       shopAddress: storedGroup?.shopAddress || qr.shopAddress || "",
@@ -1166,6 +1170,17 @@ async function getDashboardHandler(request) {
     if (qr.warrantyDuration && !group.warrantyDuration) group.warrantyDuration = qr.warrantyDuration;
     if (qr.defaultPrice != null && group.defaultPrice == null) group.defaultPrice = qr.defaultPrice;
     if (qr.costPrice != null && group.costPrice == null) group.costPrice = qr.costPrice;
+    // Demo seam: carry the product artwork, category and warranty flag onto the
+    // folder so the QR folder card can render its thumbnail, category badge and
+    // warranty chip (the folder view reads these off the group, not the qr).
+    if (storedGroup?.category || qr.category) {
+      if (!group.category || group.category === "general_retail") {
+        group.category = storedGroup?.category || qr.category;
+      }
+    }
+    if (!group.productImageUrl) group.productImageUrl = storedGroup?.productImageUrl || qr.productImageUrl || "";
+    if (!group.warrantyTerms) group.warrantyTerms = storedGroup?.warrantyTerms || qr.warrantyTerms || "";
+    group.hasWarranty = Boolean(group.warrantyDuration);
     if (qrCreated != null) {
       if (group.createdAt == null || qrCreated < group.createdAt) group.createdAt = qrCreated;
       if (group.lastAddedAt == null || qrCreated > group.lastAddedAt) group.lastAddedAt = qrCreated;

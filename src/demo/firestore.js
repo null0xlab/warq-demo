@@ -48,7 +48,8 @@ const TABLE_COLUMNS = {
   ]),
   qr_groups: new Set([
     "id", "owner_id", "request_id", "folder_name", "folder_name_key", "product_name",
-    "product_model", "brand_name", "product_names", "product_count", "total_qrs",
+    "product_model", "brand_name", "product_names", "product_count", "category",
+    "product_image_url", "warranty_terms", "total_qrs",
     "next_serial", "shop_name", "shop_address", "deletion_state", "deletion_aborted_at",
     "deletion_failed_at", "last_added_at", "created_at", "updated_at",
   ]),
@@ -67,16 +68,20 @@ const TABLE_COLUMNS = {
   ]),
   qrs: new Set([
     "id", "code", "owner_id", "request_id", "group_id", "folder_name", "serial",
-    "product_id", "product_name", "product_model", "brand_name", "default_price",
-    "cost_price", "actual_price", "warranty_duration", "shop_name", "shop_address",
-    "notes", "status", "sale_id", "customer_name", "customer_phone", "customer_email",
-    "customer_address", "customer_notes", "sale_date", "sold_at", "activated_at",
-    "activation_date", "activated_by", "warranty_expires_at", "warranty_voided_at",
-    "returned_at", "returned_by", "return_reason", "created_at", "updated_at",
+    "product_id", "product_name", "product_model", "brand_name", "category",
+    "product_description", "product_image_url", "specifications", "warranty_terms",
+    "official_url", "warranty_registration_url", "data_source",
+    "default_price", "cost_price", "actual_price", "warranty_duration", "shop_name",
+    "shop_address", "notes", "status", "sale_id", "customer_name", "customer_phone",
+    "customer_email", "customer_address", "customer_notes", "sale_date", "sold_at",
+    "activated_at", "activation_date", "activated_by", "warranty_expires_at",
+    "warranty_voided_at", "returned_at", "returned_by", "return_reason",
+    "created_at", "updated_at",
   ]),
   sales: new Set([
     "id", "owner_id", "qr_id", "code", "request_id", "product_id", "product_name",
-    "product_model", "brand_name", "serial", "default_price", "cost_price",
+    "product_model", "brand_name", "category", "quantity", "unit_price", "data_source",
+    "serial", "default_price", "cost_price",
     "actual_price", "customer_name", "customer_phone", "customer_email",
     "customer_address", "customer_notes", "sale_date", "sold_at", "activated_at",
     "activation_date", "activated_by", "warranty_duration", "warranty_expires_at",
@@ -133,7 +138,8 @@ const TABLE_COLUMNS = {
 };
 
 const JSON_COLUMNS = new Set([
-  "products", "product_names", "warranty_duration", "granted_free_access_duration",
+  "products", "product_names", "warranty_duration", "specifications",
+  "granted_free_access_duration",
   "access_duration", "details", "value", "reply_to", "timeline",
 ]);
 

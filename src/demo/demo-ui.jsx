@@ -19,6 +19,7 @@ import {
   signOutUser,
 } from "./auth.js";
 import { getProgress, livePercent, subscribeProgress } from "./progress.js";
+import { installImageFallbacks } from "./image-fallbacks.js";
 
 const STARTED_KEY = "warq.demo.judge.started.v1";
 const STEPS_KEY = "warq.demo.judge.steps.v1";
@@ -717,6 +718,7 @@ let mounted = false;
 export function mountDemoUi() {
   if (mounted || typeof document === "undefined") return;
   mounted = true;
+  installImageFallbacks();
   const host = document.createElement("div");
   host.id = "warq-demo-ui";
   document.body.appendChild(host);
