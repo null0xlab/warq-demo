@@ -24,7 +24,7 @@ import {
 export const DEMO_PASSWORD = "warq1234";
 export const ADMIN_ID = "warq-admin";
 export const ADMIN_PASSWORD = "admin1234";
-export const SEED_NAME = "warq-demo-seed-2";
+export const SEED_NAME = "warq-demo-seed-3";
 
 export const DEMO_ACCOUNTS = [
   {
@@ -148,7 +148,11 @@ function money(value) {
   return Math.round(value * 100) / 100;
 }
 
-const CUSTOMERS = [
+// Customer pool. The first entries back the seeded customer accounts (their
+// emails must stay exactly as listed so the demo logins keep working). The rest
+// are generated once with a fixed seed so a full year of sales looks like a real
+// customer base instead of the same ten people buying every unit.
+const SEED_CUSTOMERS = [
   ["Nusrat Jahan", "01811223344", "nusrat@warq.demo", "Flat 4B, Road 12, Dhanmondi, Dhaka", "Dhaka"],
   ["Tanvir Ahmed", "01912233445", "tanvir@warq.demo", "House 9, Road 2, Uttara Sector 4, Dhaka", "Dhaka"],
   ["Farhana Akter", "01712334455", "farhana.akter@example.com", "12/A Kazi Office Road, Mirpur, Dhaka", "Dhaka"],
@@ -164,8 +168,59 @@ const CUSTOMERS = [
   ["Mehedi Hasan", "01912334455", "mehedi.hasan@example.com", "New Market, Khulna", "Khulna"],
   ["Tahmina Begum", "01812445566", "tahmina.begum@example.com", "Uttara Sector 7, Dhaka", "Dhaka"],
   ["Arif Chowdhury", "01712556677", "arif.chowdhury@example.com", "Bogura Sadar, Bogura", "Bogura"],
-].map(([name, phone, email, address, district]) => ({ name, phone, email, address, district }));
+];
 
+const CUSTOMER_FIRST = [
+  "Nusrat", "Tanvir", "Farhana", "Mahmudul", "Sadia", "Rakib", "Ayesha", "Imran",
+  "Shamima", "Jahid", "Rehana", "Sohel", "Mehedi", "Tahmina", "Arif", "Sumaiya",
+  "Nazmul", "Kamrul", "Rasel", "Mitu", "Rumana", "Sabbir", "Jannatul", "Anika",
+  "Habibur", "Shafiq", "Momena", "Tariqul", "Nusrat", "Fahim", "Lamia", "Rifat",
+  "Sajib", "Munira", "Hasib", "Nipa", "Zahid", "Shorna", "Mizanur", "Dilruba",
+];
+const CUSTOMER_LAST = [
+  "Jahan", "Ahmed", "Akter", "Hasan", "Islam", "Hossain", "Siddika", "Kabir",
+  "Nasrin", "Parvin", "Rana", "Begum", "Chowdhury", "Mia", "Sarker", "Uddin",
+  "Khatun", "Roy", "Das", "Talukder", "Mollah", "Bhuiyan", "Sikder", "Howlader",
+];
+const CUSTOMER_AREAS = [
+  ["Dhaka", "Dhanmondi"], ["Dhaka", "Mirpur"], ["Dhaka", "Uttara"], ["Dhaka", "Bashundhara"],
+  ["Dhaka", "Mohammadpur"], ["Chattogram", "Agrabad"], ["Chattogram", "GEC Circle"],
+  ["Chattogram", "Chawkbazar"], ["Sylhet", "Zindabazar"], ["Sylhet", "Ambarkhana"],
+  ["Cumilla", "Kandirpar"], ["Rajshahi", "Shaheb Bazar"], ["Khulna", "New Market"],
+  ["Bogura", "Bogura Sadar"], ["Narayanganj", "Chashara"], ["Gazipur", "Tongi"],
+  ["Mymensingh", "Ganginarpar"], ["Barishal", "Sadar Road"],
+];
+
+const CUSTOMERS = (() => {
+  const pool = SEED_CUSTOMERS.map(([name, phone, email, address, district]) => ({
+    name, phone, email, address, district,
+  }));
+  const usedPhones = new Set(pool.map((entry) => entry.phone));
+  const usedNames = new Set(pool.map((entry) => entry.name));
+  const local = makeRandom(902101);
+  let guard = 0;
+  while (pool.length < 96 && guard < 8000) {
+    guard += 1;
+    const first = CUSTOMER_FIRST[Math.floor(local() * CUSTOMER_FIRST.length)];
+    const last = CUSTOMER_LAST[Math.floor(local() * CUSTOMER_LAST.length)];
+    const name = `${first} ${last}`;
+    if (usedNames.has(name)) continue;
+    const area = CUSTOMER_AREAS[Math.floor(local() * CUSTOMER_AREAS.length)];
+    const suffix = String(10000000 + Math.floor(local() * 89999999)).slice(0, 8);
+    const phone = `01${3 + (pool.length % 8)}${suffix}`;
+    if (usedPhones.has(phone)) continue;
+    const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}${pool.length}@example.com`;
+    usedNames.add(name);
+    usedPhones.add(phone);
+    pool.push({ name, phone, email, address: `${area[1]}, ${area[0]}`, district: area[0] });
+  }
+  return pool;
+})();
+
+// Product catalogue per shop. `defaultPrice`/`costPrice` drive pricing and the
+// demand model below; `stock` is the unsold shelf quantity that becomes
+// generated (unactivated) QR codes. The legacy `sold` count is no longer used —
+// yearly sales are generated from the demand model, not a fixed number.
 const SHOPS = [
   {
     uid: "demo-shop-rahman",
@@ -397,20 +452,275 @@ const SHOPS = [
   },
 ];
 
-// Deterministic plan mix used to spread warranty states across seeded sales.
-const PLAN_MIX = [
-  ["active", 60],
-  ["expiring", 14],
-  ["expired", 15],
-  ["claimed", 8],
-  ["returned", 3],
-];
-const PLAN_PATTERN = PLAN_MIX.flatMap(([name, weight]) => Array.from({ length: weight }, () => name));
+// ---------------------------------------------------------------------------
+// Full-year demo dataset
+//
+// The demo used to record only a couple of sales per product in the last few
+// weeks. Real shops show a seasonal year, so the seeding below models a full
+// calendar year (January through the current day):
+//
+//   * every product follows a monthly demand curve derived from its price and a
+//     stable per-product factor, so a handful of cheap accessories become clear
+//     best-sellers while large appliances stay low-volume;
+//   * demand rises through the Ramadan/Eid and winter peaks and dips in the
+//     monsoon, with cooling products peaking in the summer;
+//   * a small, realistic share of sales are returned across the whole year;
+//   * a couple of months per shop are clearance months in which old stock is
+//     sold below cost, so the period report shows believable loss-making months
+//     next to profitable ones.
+//
+// Everything is deterministic (a fixed PRNG plus stable hashes), so resetting
+// the demo reproduces exactly the same business.
+// ---------------------------------------------------------------------------
 
-// Stride by 37 (coprime with the pattern length) so consecutive sales land on
-// different warranty states instead of walking the block list in order.
-function planFor(value) {
-  return PLAN_PATTERN[(value * 37) % PLAN_PATTERN.length];
+// Global seasonality for a Bangladeshi consumer-electronics shop (Jan..Dec).
+const MONTH_SEASON = [0.82, 0.95, 1.22, 1.18, 1.34, 1.12, 0.78, 0.88, 1.06, 1.20, 1.24, 1.30];
+
+// Peak-season multiplier for cooling products (fans, air coolers, ACs).
+const COOLING_SEASON = [0.80, 1.00, 1.30, 1.80, 2.20, 1.90, 1.20, 1.00, 0.90, 0.70, 0.60, 0.55];
+const KITCHEN_SEASON = [1.00, 1.30, 1.50, 1.30, 1.20, 1.00, 0.90, 1.00, 1.00, 1.10, 1.15, 1.20];
+const APPLIANCE_SEASON = [1.10, 1.05, 1.00, 1.05, 1.05, 1.00, 0.95, 0.95, 1.00, 1.10, 1.20, 1.25];
+
+// How post-sale returns land around the year (a spike after the big sale months).
+const MONTH_RETURN_BUMP = [1.20, 0.80, 0.90, 1.00, 1.10, 1.30, 1.40, 1.00, 0.90, 0.80, 1.10, 1.20];
+
+// Smaller shops sell less. Sylhet's subscription has lapsed, so it trails.
+const SHOP_VOLUME = {
+  "demo-shop-rahman": 1,
+  "demo-shop-ctg": 0.85,
+  "demo-shop-sylhet": 0.55,
+};
+
+// Two clearance months per shop (0-based). The dashboard is per shop, so each
+// shop gets its own believable trough where old stock is cleared at a loss.
+const SHOP_LOSS_MONTHS = {
+  "demo-shop-rahman": [1, 6],
+  "demo-shop-ctg": [2, 8],
+  "demo-shop-sylhet": [0, 5],
+};
+
+function hashUnit(text) {
+  let value = 2166136261 >>> 0;
+  const source = String(text);
+  for (let index = 0; index < source.length; index += 1) {
+    value ^= source.charCodeAt(index);
+    value = Math.imul(value, 16777619) >>> 0;
+  }
+  return (value >>> 8) / 16777216;
+}
+
+function priceDemandBase(price) {
+  const value = Number(price) || 0;
+  if (value <= 2000) return 3.4;
+  if (value <= 5000) return 2.6;
+  if (value <= 15000) return 1.8;
+  if (value <= 30000) return 1.15;
+  if (value <= 55000) return 0.75;
+  return 0.5;
+}
+
+function productDemand(product) {
+  const factor = 0.3 + hashUnit(`${product.id}|${product.productName}`) * 1.7;
+  return priceDemandBase(product.defaultPrice) * factor;
+}
+
+function seasonFactor(category, monthIndex) {
+  let value = MONTH_SEASON[monthIndex] ?? 1;
+  const name = String(category || "");
+  if (/fan|cooling/.test(name)) {
+    value *= COOLING_SEASON[monthIndex];
+  } else if (/kitchen/.test(name)) {
+    value *= KITCHEN_SEASON[monthIndex];
+  } else if (/home_appliance|refrigerator/.test(name)) {
+    value *= APPLIANCE_SEASON[monthIndex];
+  }
+  return value;
+}
+
+function monthlyNoise(key) {
+  return 0.62 + hashUnit(`n:${key}`) * 0.76; // 0.62 .. 1.38
+}
+
+function returnRateFor(product) {
+  return 0.02 + hashUnit(`r:${product.id}|${product.productName}`) * 0.05;
+}
+
+/** A normal, still-profitable sale price. Discounts never exceed most of the margin. */
+function discountedPrice(product) {
+  const price = Number(product.defaultPrice) || 0;
+  const cost = Number(product.costPrice) || 0;
+  const margin = price > 0 ? (price - cost) / price : 0;
+  const maxDiscount = Math.max(0, Math.floor(price * Math.min(0.06, margin * 0.65)));
+  const discount = maxDiscount > 0 ? between(0, maxDiscount) : 0;
+  return money(price - discount);
+}
+
+/** Bias sales toward a loyal core so repeat-buyer analytics stay believable. */
+function pickCustomer() {
+  if (random() < 0.55) {
+    return CUSTOMERS[Math.floor(random() * 14)];
+  }
+  return CUSTOMERS[Math.floor(Math.pow(random(), 0.9) * CUSTOMERS.length)];
+}
+
+/**
+ * Turn a month into a believable clearance month: keep cutting the price on the
+ * most expensive stock until the month's net profit dips below a small loss.
+ */
+function applyClearanceMonth(monthDrafts) {
+  const live = monthDrafts.filter((draft) => !draft.returned);
+  if (!live.length) return;
+  const revenue = live.reduce((sum, draft) => sum + draft.actualPrice, 0);
+  const profit = live.reduce((sum, draft) => sum + (draft.actualPrice - draft.product.costPrice), 0);
+  const target = -Math.max(9000, revenue * 0.04);
+  if (profit <= target) return;
+  const ordered = [...live].sort((a, b) => b.product.costPrice - a.product.costPrice);
+  let current = profit;
+  for (let index = 0; index < ordered.length && current > target; index += 1) {
+    const draft = ordered[index];
+    const cost = Number(draft.product.costPrice) || 0;
+    if (!cost) continue;
+    const ratio = 0.74 + hashUnit(`c:${draft.product.id}|${index}`) * 0.14; // 0.74 .. 0.88 of cost
+    const nextPrice = money(cost * ratio);
+    current += (nextPrice - cost) - (draft.actualPrice - cost);
+    draft.actualPrice = nextPrice;
+  }
+}
+
+/** Mark a realistic share of each product's sales as returned across the year. */
+function applyReturns(drafts) {
+  const seenByProduct = new Map();
+  for (const draft of drafts) {
+    const seen = seenByProduct.get(draft.product) || 0;
+    seenByProduct.set(draft.product, seen + 1);
+    // Never return the chronologically first unit of a product, so the stable
+    // smoke-test QR codes stay sellable.
+    if (seen === 0 || draft.returned) continue;
+    const rate = returnRateFor(draft.product) * (MONTH_RETURN_BUMP[draft.month] || 1);
+    if (random() >= rate) continue;
+    const soldMs = new Date(draft.at).getTime();
+    let returnedMs = soldMs + between(2, 18) * DAY_MS;
+    if (returnedMs > Date.now()) returnedMs = Date.now() - between(1, 8) * 60 * 60 * 1000;
+    draft.returned = true;
+    draft.returnedAt = new Date(returnedMs).toISOString();
+  }
+}
+
+function daysInMonth(year, monthIndex) {
+  return new Date(year, monthIndex + 1, 0).getDate();
+}
+
+function shiftMonths(dateMs, months) {
+  const date = new Date(dateMs);
+  date.setMonth(date.getMonth() + months);
+  return date.getTime();
+}
+
+/** One draft per unit the demand model asks for, from January to the current day. */
+function buildShopDrafts(shop, now) {
+  const year = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const nowMs = now.getTime();
+  const drafts = [];
+  for (const product of shop.products) {
+    const demand = productDemand(product) * (SHOP_VOLUME[shop.uid] ?? 1);
+    for (let month = 0; month <= currentMonth; month += 1) {
+      const isCurrent = month === currentMonth;
+      const reached = isCurrent ? now.getDate() : daysInMonth(year, month);
+      const total = daysInMonth(year, month);
+      const expected =
+        demand *
+        seasonFactor(product.category, month) *
+        monthlyNoise(`${product.id}|${month}`) *
+        (reached / total);
+      const base = Math.floor(expected);
+      const units = base + (random() < expected - base ? 1 : 0);
+      for (let index = 0; index < units; index += 1) {
+        const day = 1 + Math.floor(random() * reached);
+        const hour = 9 + Math.floor(random() * 12);
+        const minute = Math.floor(random() * 60);
+        drafts.push({
+          shop,
+          product,
+          month,
+          at: new Date(year, month, day, hour, minute).getTime(),
+          actualPrice: discountedPrice(product),
+          returned: false,
+          returnedAt: null,
+          customer: null,
+          qr: null,
+          saleId: null,
+        });
+      }
+    }
+    // Guard the "current month" totals: if today is very early in a month the
+    // proportional units can round to zero, so give every product at least one
+    // sale this month. Cheap products otherwise dominate a thin month.
+    const currentDrafts = drafts.filter((draft) => draft.month === currentMonth && draft.product === product);
+    if (!currentDrafts.length && nowMs - new Date(year, currentMonth, 1).getTime() > DAY_MS) {
+      drafts.push({
+        shop,
+        product,
+        month: currentMonth,
+        at: new Date(year, currentMonth, 1 + Math.floor(random() * now.getDate()), 10, 30).getTime(),
+        actualPrice: discountedPrice(product),
+        returned: false,
+        returnedAt: null,
+        customer: null,
+        qr: null,
+        saleId: null,
+      });
+    }
+  }
+  return drafts;
+}
+
+function buildYearDrafts(now) {
+  const drafts = [];
+  for (const shop of SHOPS) drafts.push(...buildShopDrafts(shop, now));
+  return drafts;
+}
+
+/** Group drafts by product and order each product's history oldest-first. */
+function orderDraftsByProduct(drafts) {
+  const byProduct = new Map();
+  for (const draft of drafts) {
+    if (!byProduct.has(draft.product)) byProduct.set(draft.product, []);
+    byProduct.get(draft.product).push(draft);
+  }
+  const ordered = [];
+  for (const shop of SHOPS) {
+    for (const product of shop.products) {
+      const list = byProduct.get(product);
+      if (!list) continue;
+      list.sort((a, b) => a.at - b.at);
+      ordered.push(...list);
+    }
+  }
+  return ordered;
+}
+
+/**
+ * Promote a few warranty sales per shop so their coverage ends within the next
+ * month. Without this, a shop that only started selling this year would show no
+ * "expiring soon" warranties, and the dashboard reminder would always be empty.
+ */
+function nudgeExpiringSoon(drafts, now) {
+  const nowMs = now.getTime();
+  for (const shop of SHOPS) {
+    const pool = drafts
+      .filter((draft) => draft.shop.uid === shop.uid && draft.product.months > 0)
+      .sort((a, b) => hashUnit(`e:${a.product.id}|${a.at}`) - hashUnit(`e:${b.product.id}|${b.at}`));
+    const wanted = 2 + Math.floor(hashUnit(`soon:${shop.uid}`) * 3); // 2..4
+    for (let index = 0; index < Math.min(wanted, pool.length); index += 1) {
+      const draft = pool[index];
+      const days = 2 + Math.floor(hashUnit(`d:${shop.uid}|${index}`) * 26); // 2..27
+      const expiryMs = nowMs + days * DAY_MS;
+      const soldMs = shiftMonths(expiryMs, -draft.product.months);
+      draft.at = soldMs;
+      draft.month = new Date(soldMs).getMonth();
+    }
+  }
 }
 
 function productArt(product) {
@@ -555,13 +865,34 @@ async function seedUsers() {
 }
 
 async function seedInventory(onProgress) {
+  const now = new Date();
+  const drafts = buildYearDrafts(now);
+  nudgeExpiringSoon(drafts, now);
+  const orderedDrafts = orderDraftsByProduct(drafts);
+
+  // Spread a believable share of returns across the whole year.
+  applyReturns(orderedDrafts);
+
+  // Clear the oldest stock below cost during each shop's clearance months so
+  // the yearly report shows a couple of realistic loss-making months.
+  for (const shop of SHOPS) {
+    for (const month of SHOP_LOSS_MONTHS[shop.uid] || []) {
+      const monthDrafts = orderedDrafts.filter((draft) => draft.shop.uid === shop.uid && draft.month === month);
+      if (monthDrafts.length) applyClearanceMonth(monthDrafts);
+    }
+  }
+
+  const soldByProduct = new Map();
+  for (const draft of orderedDrafts) {
+    if (!soldByProduct.has(draft.product)) soldByProduct.set(draft.product, []);
+    soldByProduct.get(draft.product).push(draft);
+  }
+
   const products = [];
   const soldRecords = [];
-  let soldCursor = 0;
-  let customerCursor = 0;
-  const totalUnits = SHOPS.reduce((sum, shop) => {
-    return sum + shop.products.reduce((productSum, product) => productSum + (product.sold || 0) + (product.stock || 0), 0);
-  }, 0);
+  const totalUnits =
+    orderedDrafts.length +
+    SHOPS.reduce((sum, shop) => sum + shop.products.reduce((productSum, product) => productSum + (product.stock || 0), 0), 0);
   let completedUnits = 0;
   const tickUnit = () => {
     completedUnits += 1;
@@ -662,17 +993,126 @@ async function seedInventory(onProgress) {
         updatedAt: requestedAt,
       });
 
-      const soldUnits = product.sold || 0;
-      const stockUnits = product.stock || 0;
-      const batchSize = soldUnits + stockUnits;
+      const soldDrafts = soldByProduct.get(product) || [];
       let serial = 0;
 
-      for (let index = 0; index < batchSize; index += 1) {
+      // Recorded sales, oldest first, so serial 0001 is the earliest unit sold.
+      for (const draft of soldDrafts) {
         serial += 1;
-        const isSold = index < soldUnits;
-        const plan = isSold ? planFor(soldCursor) : "unused";
         const code = `WQ-${shop.code}-${product.id}-${String(serial).padStart(4, "0")}`;
-        const createdAt = requestedAt;
+        const customer = draft.customer || pickCustomer();
+        draft.customer = customer;
+        const soldAt = iso(draft.at);
+        const expiresAt = warrantyDuration ? addMonths(soldAt, product.months) : null;
+        const saleId = `sale-${code}`;
+        const returnedAt = draft.returned ? draft.returnedAt : null;
+        const status = draft.returned ? "returned" : "activated";
+        const returnReason = draft.returned ? "Customer returned the product within the exchange window." : "";
+
+        const qr = {
+          id: `qr-${code}`,
+          code,
+          ownerId: shop.uid,
+          requestId,
+          groupId,
+          folderName: folder,
+          serial,
+          productId: product.id,
+          productName: product.productName,
+          productModel: product.productModel,
+          brandName: product.brandName,
+          category: product.category,
+          productDescription: product.description || "",
+          productImageUrl: productArt(product),
+          specifications: specsFor(product),
+          warrantyTerms: warrantyTermsFor(product),
+          defaultPrice: product.defaultPrice,
+          costPrice: product.costPrice,
+          actualPrice: draft.actualPrice,
+          warrantyDuration,
+          shopName: shop.shopName,
+          shopAddress: shop.shopAddress,
+          notes: "",
+          status,
+          saleId,
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          customerEmail: customer.email,
+          customerAddress: customer.address,
+          customerNotes: "",
+          saleDate: soldAt,
+          soldAt,
+          activatedAt: soldAt,
+          activationDate: soldAt,
+          activatedBy: shop.uid,
+          warrantyExpiresAt: expiresAt,
+          warrantyVoidedAt: returnedAt,
+          returnedAt,
+          returnedBy: returnedAt ? shop.uid : null,
+          returnReason,
+          createdAt: soldAt,
+          updatedAt: returnedAt || soldAt,
+        };
+
+        await insert("sales", {
+          id: saleId,
+          ownerId: shop.uid,
+          qrId: qr.id,
+          code,
+          requestId,
+          productId: product.id,
+          productName: product.productName,
+          productModel: product.productModel,
+          brandName: product.brandName,
+          category: product.category,
+          serial,
+          defaultPrice: product.defaultPrice,
+          costPrice: product.costPrice,
+          actualPrice: draft.actualPrice,
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          customerEmail: customer.email,
+          customerAddress: customer.address,
+          customerNotes: "",
+          saleDate: soldAt,
+          soldAt,
+          activatedAt: soldAt,
+          activationDate: soldAt,
+          activatedBy: shop.uid,
+          warrantyDuration,
+          warrantyExpiresAt: expiresAt,
+          warrantyVoidedAt: returnedAt,
+          status,
+          returnedAt,
+          returnedBy: returnedAt ? shop.uid : null,
+          returnReason,
+          shopName: shop.shopName,
+          shopAddress: shop.shopAddress,
+          editedBy: null,
+          createdAt: soldAt,
+          updatedAt: returnedAt || soldAt,
+        });
+
+        const stored = await insert("qrs", qr);
+        products.push(stored);
+        soldRecords.push({
+          shop,
+          product,
+          qr: stored || qr,
+          customer,
+          saleId,
+          soldAt,
+          expiresAt,
+          returned: draft.returned,
+        });
+        tickUnit();
+      }
+
+      // Unsold stock still sits on the shelf as generated (unactivated) codes.
+      const stockUnits = product.stock || 0;
+      for (let index = 0; index < stockUnits; index += 1) {
+        serial += 1;
+        const code = `WQ-${shop.code}-${product.id}-${String(serial).padStart(4, "0")}`;
         const qr = {
           id: `qr-${code}`,
           code,
@@ -714,107 +1154,9 @@ async function seedInventory(onProgress) {
           returnedAt: null,
           returnedBy: null,
           returnReason: "",
-          createdAt,
-          updatedAt: createdAt,
+          createdAt: requestedAt,
+          updatedAt: requestedAt,
         };
-
-        if (isSold) {
-          const customer = CUSTOMERS[customerCursor % CUSTOMERS.length];
-          customerCursor += 1;
-          const actualPrice = money(product.defaultPrice - between(0, Math.round(product.defaultPrice * 0.06)));
-          // Bias sale dates toward the recent past so the "This month", "Last 7 days"
-          // and "Last 30 days" report ranges are populated for every product, while
-          // every fifth sale stretches further back for trend charts.
-          let soldAt =
-            index === 0
-              ? daysAgo(between(0, 8), between(0, 700))
-              : index % 5 === 4
-                ? daysAgo(between(28, 110))
-                : daysAgo(between(1, 16), between(0, 900));
-          let expiresAt = warrantyDuration ? addMonths(soldAt, product.months) : null;
-
-          if (plan === "expiring" && warrantyDuration) {
-            expiresAt = daysAhead(between(1, 6), between(0, 700));
-            soldAt = addMonths(expiresAt, -product.months);
-          }
-          if (plan === "expired" && warrantyDuration) {
-            soldAt = daysAgo(product.months * 30 + between(10, 150));
-            expiresAt = addMonths(soldAt, product.months);
-          }
-          if (plan === "returned") {
-            soldAt = daysAgo(between(20, 70));
-            expiresAt = warrantyDuration ? addMonths(soldAt, product.months) : null;
-          }
-
-          const saleId = `sale-${code}`;
-          const returnedAt = plan === "returned" ? addDays(soldAt, between(3, 12)) : null;
-          const status = plan === "returned" ? "returned" : "activated";
-
-          Object.assign(qr, {
-            status,
-            saleId,
-            actualPrice,
-            customerName: customer.name,
-            customerPhone: customer.phone,
-            customerEmail: customer.email,
-            customerAddress: customer.address,
-            customerNotes: "",
-            saleDate: soldAt,
-            soldAt,
-            activatedAt: soldAt,
-            activationDate: soldAt,
-            activatedBy: shop.uid,
-            warrantyExpiresAt: expiresAt,
-            warrantyVoidedAt: returnedAt,
-            returnedAt,
-            returnedBy: returnedAt ? shop.uid : null,
-            returnReason: returnedAt ? "Customer returned the product within the exchange window." : "",
-            updatedAt: returnedAt || soldAt,
-          });
-
-          await insert("sales", {
-            id: saleId,
-            ownerId: shop.uid,
-            qrId: qr.id,
-            code,
-            requestId,
-            productId: product.id,
-            productName: product.productName,
-            productModel: product.productModel,
-            brandName: product.brandName,
-            category: product.category,
-            serial,
-            defaultPrice: product.defaultPrice,
-            costPrice: product.costPrice,
-            actualPrice,
-            customerName: customer.name,
-            customerPhone: customer.phone,
-            customerEmail: customer.email,
-            customerAddress: customer.address,
-            customerNotes: "",
-            saleDate: soldAt,
-            soldAt,
-            activatedAt: soldAt,
-            activationDate: soldAt,
-            activatedBy: shop.uid,
-            warrantyDuration,
-            warrantyExpiresAt: expiresAt,
-            warrantyVoidedAt: returnedAt,
-            status,
-            returnedAt,
-            returnedBy: returnedAt ? shop.uid : null,
-            returnReason: returnedAt ? qr.returnReason : "",
-            shopName: shop.shopName,
-            shopAddress: shop.shopAddress,
-            editedBy: null,
-            createdAt: soldAt,
-            updatedAt: returnedAt || soldAt,
-          });
-
-          soldRecords.push({ shop, product, qr, plan, customer, saleId, soldAt, expiresAt });
-          soldCursor += 1;
-        }
-
         const stored = await insert("qrs", qr);
         products.push(stored);
         tickUnit();
@@ -845,16 +1187,35 @@ async function seedInventory(onProgress) {
 }
 
 async function seedClaims(soldRecords) {
-  const claimed = soldRecords.filter((entry) => entry.plan === "claimed");
-  const extra = soldRecords.filter((entry) => entry.plan === "active").slice(0, Math.max(0, 9 - claimed.length));
-  const targets = [...claimed, ...extra].slice(0, 9);
+  // Attach claims to sales that are still under warranty, spread across the
+  // shops, so the admin queue and the customer portal both look populated.
+  const perShop = { "demo-shop-rahman": 5, "demo-shop-ctg": 3, "demo-shop-sylhet": 2 };
+  const targets = [];
+  for (const [uid, count] of Object.entries(perShop)) {
+    const pool = soldRecords
+      .filter(
+        (entry) =>
+          entry.shop.uid === uid &&
+          !entry.returned &&
+          entry.expiresAt &&
+          new Date(entry.expiresAt).getTime() > Date.now(),
+      )
+      .sort((a, b) => hashUnit(`claim:${a.qr.code}`) - hashUnit(`claim:${b.qr.code}`));
+    targets.push(...pool.slice(0, count));
+  }
   const claims = [];
   let index = 0;
   for (const entry of targets) {
     const status = CLAIM_STATUS_PLAN[index % CLAIM_STATUS_PLAN.length];
     const category = CLAIM_CATEGORIES[index % CLAIM_CATEGORIES.length];
     const description = CLAIM_DESCRIPTIONS[index % CLAIM_DESCRIPTIONS.length];
-    const createdAt = daysAgo(between(2, 25), between(0, 900));
+    // Claims are raised a few days after the sale, but never in the future.
+    const soldMs = new Date(entry.soldAt).getTime();
+    let createdMs = soldMs + between(2, 15) * DAY_MS;
+    if (createdMs > Date.now() - DAY_MS) {
+      createdMs = Date.now() - between(6, 40) * 60 * 60 * 1000;
+    }
+    const createdAt = iso(createdMs);
     const isCustomerAccount = CUSTOMER_ACCOUNTS.some((account) => account.email === entry.customer.email);
     const customerUserId = isCustomerAccount
       ? CUSTOMER_ACCOUNTS.find((account) => account.email === entry.customer.email).uid
