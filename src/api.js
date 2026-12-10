@@ -2,7 +2,18 @@ import { adminAuth, auth } from './firebase';
 import { broadcastRealtimeMutation } from './realtime';
 import { syncServerClock } from './wall-clock';
 
-const PUBLIC_NAMES = ['sendPasswordReset', 'confirmEmailVerification', 'getPublicQr', 'submitClaim'];
+const PUBLIC_NAMES = [
+  'sendPasswordReset',
+  'confirmEmailVerification',
+  'getPublicQr',
+  'submitClaim',
+  'publicSupport/config',
+  'publicSupport/session',
+  'publicSupport/availability',
+  'publicSupport/triage',
+  'publicSupport/submit',
+  'publicSupport/status',
+];
 const ADMIN_PUBLIC_NAMES = ['adminPasswordLogin'];
 
 const MUTATION_NAMES = new Set([
@@ -224,6 +235,14 @@ function client(authClient, publicNames = []) {
     resolveSupportRequest: id => call('resolveSupportRequest', { id }),
     supportRequestRisk: id => call('supportRequestRisk', { id }),
     reviewSupportRequestRisk: (id, data) => call('reviewSupportRequestRisk', { id, ...data }),
+
+    // Public (customer-facing) QR support and date-only appointments.
+    publicSupportConfig: () => call('publicSupport/config'),
+    publicSupportSession: data => call('publicSupport/session', data),
+    publicSupportAvailability: data => call('publicSupport/availability', data),
+    publicSupportTriage: data => call('publicSupport/triage', data),
+    publicSupportSubmit: data => call('publicSupport/submit', data),
+    publicSupportStatus: receipt => call('publicSupport/status', { receipt }),
 
     adminSupportQueue: () => call('adminSupportQueue'),
     adminOpenSupport: (data = {}) => call('adminOpenSupport', data),

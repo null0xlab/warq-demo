@@ -90,6 +90,90 @@ test.describe("customer QR scan route", () => {
     await expect(page.locator(".public-warranty-page")).toContainText(SCAN_A.product, { timeout: 90000 });
     await expect(page.locator(".wq-gate")).toHaveCount(0);
   });
+
+  test("the scanned product shows its own image and details block", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto(`/#/scan/${SCAN_A.code}`);
+    await expect(page.locator(".public-warranty-page")).toContainText(SCAN_A.product, { timeout: 90000 });
+
+    const image = page.locator(".public-product-image img");
+    await expect(image).toBeVisible();
+    const src = await image.getAttribute("src");
+    expect(src, "product image src").toContain("assets/products/");
+
+    // The image actually resolves (naturalWidth > 0) rather than a broken icon.
+    const loaded = await image.evaluate((node) => node.complete && node.naturalWidth > 0);
+    expect(loaded, "product image failed to load").toBe(true);
+
+    await expect(page.locator(".public-product-category")).toBeVisible();
+    expect(errors, `console errors: ${errors.join(" | ")}`).toEqual([]);
+  });
+
+  test("a missing product image falls back to the bundled placeholder", async ({ page }) => {
+    // Force a broken source; the demo's image fallback swaps in the default art.
+    await page.route("**/assets/products/*.svg", (route) => route.abort());
+    await page.goto(`/#/scan/${SCAN_A.code}`);
+    await expect(page.locator(".public-warranty-page")).toContainText(SCAN_A.product, { timeout: 90000 });
+    const image = page.locator(".public-product-image img");
+    await expect(image).toHaveAttribute("src", /default-product\.svg/, { timeout: 30000 });
+  });
+
+  test("the support chat triages a problem and can resolve it", async ({ page }) => {
+    await page.goto(`/#/scan/${SCAN_A.code}`);
+    await expect(page.locator(".public-warranty-page")).toContainText(SCAN_A.product, { timeout: 90000 });
+
+    const panel = page.locator(".pws-panel");
+    await expect(panel).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: /Report a problem & book a visit/i }).click();
+
+    await expect(page.locator(".pws-body textarea")).toBeVisible({ timeout: 60000 });
+    await page.locator(".pws-body textarea").fill("The battery drains very fast and the phone heats up while charging.");
+    await page.getByRole("button", { name: /Get step-by-step help/i }).click();
+
+    // The deterministic triage engine returns a three-step safe-check ladder.
+    await expect(page.locator(".pws-transcript")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator(".pws-step-card")).toBeVisible({ timeout: 30000 });
+    await expect(page.locator(".pws-causes")).toContainText(/battery/i);
+
+    await page.getByRole("button", { name: /Yes, it solved it/i }).click();
+    await expect(page.locator(".pws-banner.success", { hasText: /Problem resolved/i })).toBeVisible({
+      timeout: 30000,
+    });
+  });
+
+  test("a customer can book a shop visit date end to end", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto(`/#/scan/${SCAN_B.code}`);
+    await expect(page.locator(".public-warranty-page")).toContainText(SCAN_B.product, { timeout: 90000 });
+
+    await expect(page.locator(".pws-panel")).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: /Report a problem & book a visit/i }).click();
+    await expect(page.locator(".pws-body textarea")).toBeVisible({ timeout: 60000 });
+    await page.locator(".pws-body textarea").fill("The power bank only charges to half and then stops.");
+
+    await page.getByRole("button", { name: /Skip to visit date/i }).click();
+    const chip = page.locator(".pws-dates .pws-date-chip").first();
+    await expect(chip).toBeVisible({ timeout: 30000 });
+    await chip.click();
+
+    await expect(page.locator(".pws-phone-form")).toBeVisible({ timeout: 30000 });
+    await page.locator(".pws-phone-form input").fill("01712345678");
+    await page.getByRole("button", { name: /Confirm visit/i }).click();
+
+    await expect(page.locator(".pws-success", { hasText: /Visit booked/i })).toBeVisible({ timeout: 30000 });
+    await expect(page.locator(".pws-receipt")).toContainText(/\*\*\*5678/);
+    expect(errors, `console errors: ${errors.join(" | ")}`).toEqual([]);
+  });
+
+  test("the product image and booking UI fit a mobile viewport", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/#/scan/${SCAN_A.code}`);
+    await expect(page.locator(".public-warranty-page")).toContainText(SCAN_A.product, { timeout: 90000 });
+    await expect(page.locator(".public-product-image img")).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, "horizontal overflow on mobile").toBeLessThanOrEqual(1);
+  });
 });
 
 test.describe("dashboard Support option", () => {

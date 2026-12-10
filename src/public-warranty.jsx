@@ -15,7 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { api } from "./api";
+import { PublicWarrantySupport } from "./public-warranty-support";
+import { CategoryIcon } from "./category-icons";
+import { categoryLabel as sharedCategoryLabel, normalizeCategory } from "../shared/categories.js";
 import { readOfflineQrRecord } from "./demo/qr-payload.js";
+import { appUrl } from "./demo/config.js";
 import {
   remainingSecondsUntil,
   splitCountdownParts,
@@ -411,6 +415,7 @@ export function PublicCustomerWarranty({ code, onShopkeeperLogin }) {
 
   return (
     <main className="public-warranty-page">
+      <div className="public-warranty-stack">
       <section className="panel warranty-card enhanced-warranty-card public-warranty-card">
         <div className="warranty-card-header-brand">
           <div className="brand compact">
@@ -492,6 +497,60 @@ export function PublicCustomerWarranty({ code, onShopkeeperLogin }) {
           </div>
         </div>
 
+        <div className="warranty-section-box">
+          <h3 className="section-box-title">
+            <Info size={16} /> Product Details
+          </h3>
+          <div className={`public-product-image${qr.productImageUrl ? "" : " is-placeholder"}`}>
+            <img
+              src={qr.productImageUrl || appUrl("assets/default-product.svg")}
+              alt={qr.productName || "Product"}
+              loading="lazy"
+            />
+          </div>
+          {(qr.category || qr.categoryLabel) && (
+            <p className="public-product-category">
+              <span className="public-product-category-icon" aria-hidden="true">
+                <CategoryIcon category={normalizeCategory(qr.category)} size={15} />
+              </span>
+              {qr.categoryLabel || sharedCategoryLabel(qr.category)}
+            </p>
+          )}
+          {qr.productDescription && (
+            <p className="public-product-description">{qr.productDescription}</p>
+          )}
+          {qr.specifications && Object.keys(qr.specifications).length > 0 && (
+            <div className="public-product-specs">
+              {Object.entries(qr.specifications).map(([key, value]) => (
+                <div key={key}>
+                  <span>{key}</span>
+                  <strong>{value}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          {qr.warrantyTerms && (
+            <div className="public-product-terms">
+              <strong>Warranty coverage</strong>
+              <p>{qr.warrantyTerms}</p>
+            </div>
+          )}
+          {(qr.officialUrl || qr.warrantyRegistrationUrl) && (
+            <div className="public-product-links">
+              {qr.officialUrl && (
+                <a href={qr.officialUrl} target="_blank" rel="noopener noreferrer">
+                  Official product page
+                </a>
+              )}
+              {qr.warrantyRegistrationUrl && (
+                <a href={qr.warrantyRegistrationUrl} target="_blank" rel="noopener noreferrer">
+                  Warranty &amp; support
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+
         {qr.activated && (
           <div className="warranty-section-box">
             <h3 className="section-box-title">
@@ -535,6 +594,8 @@ export function PublicCustomerWarranty({ code, onShopkeeperLogin }) {
           </div>
         )}
       </section>
+      <PublicWarrantySupport qr={qr} />
+      </div>
     </main>
   );
 }

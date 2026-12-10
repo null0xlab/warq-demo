@@ -70,6 +70,12 @@ const EXPECTED = [
   "resolveSupportRequest",
   "supportRequestRisk",
   "reviewSupportRequestRisk",
+  "publicSupport/config",
+  "publicSupport/session",
+  "publicSupport/triage",
+  "publicSupport/availability",
+  "publicSupport/submit",
+  "publicSupport/status",
   "adminSupportQueue",
   "adminOpenSupport",
   "adminSendSupportMessage",
@@ -574,6 +580,69 @@ await step("warranty support flow", async () => {
   assert(resolved.status === "resolved", "resolveSupportRequest did not resolve");
   const resolvedQueue = await call("supportRequests", { status: "resolved" }, SHOP);
   assert(resolvedQueue.items.some((item) => item.id === target.id), "resolved request missing from resolved filter");
+});
+
+await step("public support booking flow", async () => {
+  const config = await call("publicSupport/config");
+  assert(config.enabled === true && config.aiEnabled === true, "publicSupport/config payload mismatch");
+  assert(config.horizonDays > 0 && config.maxProblemLength > 0, "publicSupport/config limits missing");
+
+  const session = await call("publicSupport/session", { code: codesA[0] });
+  assert(session.sessionToken && session.product, "publicSupport/session payload mismatch");
+  assert(session.product.productName, "publicSupport/session product name missing");
+
+  const imageRow = (await docs(
+    "SELECT code FROM qrs WHERE product_image_url IS NOT NULL AND product_image_url <> '' AND status = 'activated' ORDER BY code LIMIT 1",
+  ))[0];
+  assert(imageRow, "no activated seeded QR with a product image");
+  const imageSession = await call("publicSupport/session", { code: imageRow.code });
+  assert(imageSession.product.productImageUrl, "publicSupport/session product image missing");
+
+  const triage = await call("publicSupport/triage", {
+    sessionToken: session.sessionToken,
+    problemText: "The battery drains very fast and the phone heats up while charging.",
+  });
+  assert(triage.aiGenerated === true && triage.issueCategory === "battery", "publicSupport/triage classification mismatch");
+  assert(Array.isArray(triage.troubleshootingSteps) && triage.troubleshootingSteps.length > 0, "publicSupport/triage steps missing");
+
+  const stepResolved = await call("publicSupport/triage", {
+    sessionToken: session.sessionToken,
+    problemText: "The battery drains very fast and the phone heats up while charging.",
+    stepOutcome: "not_resolved",
+    stepIndex: 0,
+  });
+  assert(stepResolved.troubleshooting && stepResolved.troubleshooting.status === "in_progress", "publicSupport/triage step advance mismatch");
+  assert(stepResolved.troubleshooting.index === 1, "publicSupport/triage step index mismatch");
+
+  const availability = await call("publicSupport/availability", { sessionToken: session.sessionToken, dateExpression: "" });
+  assert(availability.scheduleConfigured === true && Array.isArray(availability.availableDates), "publicSupport/availability payload mismatch");
+  assert(availability.availableDates.length > 0, "publicSupport/availability returned no dates");
+  const date = availability.availableDates[0];
+
+  const booking = await call("publicSupport/submit", {
+    sessionToken: session.sessionToken,
+    customerPhone: "01712345678",
+    problemText: "The battery drains very fast and the phone heats up while charging.",
+    serviceDate: date,
+    idempotencyKey: "smoke-public-booking",
+  });
+  assert(booking.status === "booked" && booking.serviceDate === date, "publicSupport/submit payload mismatch");
+  assert(booking.requestReceipt && booking.maskedPhone === "***5678", "publicSupport/submit receipt mismatch");
+
+  const repeat = await call("publicSupport/submit", {
+    sessionToken: session.sessionToken,
+    customerPhone: "01712345678",
+    problemText: "The battery drains very fast and the phone heats up while charging.",
+    serviceDate: date,
+    idempotencyKey: "smoke-public-booking",
+  });
+  assert(repeat.requestId === booking.requestId, "publicSupport/submit idempotency mismatch");
+
+  const status = await call("publicSupport/status", { receipt: booking.requestReceipt });
+  assert(status.status === "booked" && status.serviceDate === date, "publicSupport/status payload mismatch");
+
+  const queue = await call("supportRequests", { status: "booked" }, SHOP);
+  assert(queue.items.some((item) => item.id === booking.requestId), "public booking missing from the shop queue");
 });
 
 await step("error paths", async () => {

@@ -15,6 +15,7 @@ import {
   addDaysToKey,
   compareDateKeys,
   dhakaTodayKey,
+  isValidDateKey,
   validateHolidayKeys,
   validateOperatingWeekdays,
 } from "./date-ranges.js";
@@ -303,6 +304,30 @@ function customerFacingQr(qr, atMs = Date.now()) {
     warrantyStatus,
     activated: Boolean(activated && status !== "returned"),
   };
+  // Public product detail. Only catalogue-level fields are exposed; cost price,
+  // customer data and internal notes stay private. The demo mirrors the
+  // production payload so the customer page can render the product image,
+  // category, description, specs and warranty/support links.
+  const hasProductDetail = Boolean(
+    qr.category ||
+      qr.productDescription ||
+      qr.productImageUrl ||
+      qr.warrantyTerms ||
+      qr.officialUrl ||
+      qr.warrantyRegistrationUrl ||
+      (qr.specifications && Object.keys(qr.specifications || {}).length > 0),
+  );
+  if (hasProductDetail) {
+    payload.category = qr.category || "general_retail";
+    if (qr.productDescription) payload.productDescription = String(qr.productDescription);
+    if (qr.productImageUrl) payload.productImageUrl = String(qr.productImageUrl);
+    if (qr.specifications && Object.keys(qr.specifications).length > 0) {
+      payload.specifications = qr.specifications;
+    }
+    if (qr.warrantyTerms) payload.warrantyTerms = String(qr.warrantyTerms);
+    if (qr.officialUrl) payload.officialUrl = String(qr.officialUrl);
+    if (qr.warrantyRegistrationUrl) payload.warrantyRegistrationUrl = String(qr.warrantyRegistrationUrl);
+  }
   if (activated && status !== "returned") {
     payload.actualPrice = qr.actualPrice ?? null;
     payload.purchaseAt = purchaseAt;
@@ -4588,6 +4613,554 @@ async function reviewSupportRequestRiskHandler(request) {
   return { ok: true };
 }
 
+// ---------------------------------------------------------------------------
+// Public (customer-facing) support: QR-scoped sessions, deterministic triage and
+// date-only appointment booking. Production signs an HMAC session token, keeps
+// it in PostgreSQL and stores bookings behind it. The demo keeps a short-lived
+// in-memory session bound to one QR record and writes the resulting booking into
+// the same local support queue the dashboard's Support page reads, so a customer
+// booking shows up in the shopkeeper's queue with no server involved.
+// ---------------------------------------------------------------------------
+const PUBLIC_SUPPORT_HORIZON_DAYS = 60;
+const PUBLIC_SUPPORT_MAX_TURNS = 6;
+const PUBLIC_SUPPORT_PROBLEM_LIMIT = 2000;
+const PUBLIC_SUPPORT_SESSION_TTL_MS = 60 * 60 * 1000;
+
+const publicSupportSessions = new Map();
+const publicSupportReceipts = new Map();
+
+function publicSupportConfigPayload() {
+  return {
+    enabled: true,
+    aiEnabled: true,
+    turnstileSiteKey: null,
+    sessionTtlMinutes: PUBLIC_SUPPORT_SESSION_TTL_MS / 60000,
+    horizonDays: PUBLIC_SUPPORT_HORIZON_DAYS,
+    maxAiTurnsPerSession: PUBLIC_SUPPORT_MAX_TURNS,
+    maxProblemLength: PUBLIC_SUPPORT_PROBLEM_LIMIT,
+    timezone: "Asia/Dhaka",
+  };
+}
+
+function publicSupportDetectLanguage(problem) {
+  if (/[\u0980-\u09FF]/.test(problem)) return "bn";
+  if (/\b(?:kharap|nosto|gorom|shobdo|cholche|hocche|bondho|batti|fan|charge|warranty)\b/i.test(problem)) {
+    return "banglish";
+  }
+  return "en";
+}
+
+function publicSupportHazard(value) {
+  return /smoke|spark|fire|burn|swollen|swelling|leak|electric\s*shock|short[\s-]?circuit|ধোঁয়া|স্পার্ক|আগুন|পুড়ে|ফোলা|লিক|শক/i.test(
+    String(value || ""),
+  );
+}
+
+function publicSupportIssueCategory(problem) {
+  const value = String(problem || "").toLowerCase();
+  if (/(battery|charge|charging|drain|power|ব্যাটারি|চার্জ)/.test(value)) return "battery";
+  if (/(screen|display|touch|pixel|flicker|স্ক্রিন|ডিসপ্লে)/.test(value)) return "screen";
+  if (/(noise|sound|audio|speaker|fan|motor|vibrat|শব্দ|ফ্যান)/.test(value)) return "repair";
+  if (/(crack|broken|damage|dented|missing|part|ভাঙা|ক্র্যাক)/.test(value)) return "replacement";
+  return "repair";
+}
+
+const PUBLIC_SUPPORT_CAUSES = {
+  battery: [
+    { text: "A battery that no longer holds a full charge.", confidence: "high" },
+    { text: "A charger or cable that is not delivering enough current.", confidence: "medium" },
+  ],
+  screen: [
+    { text: "A damaged display panel or a loose display connector.", confidence: "high" },
+    { text: "Pressure from a case or screen guard on the edge of the display.", confidence: "low" },
+  ],
+  repair: [
+    { text: "A worn or loose mechanical part that needs inspection.", confidence: "medium" },
+    { text: "A software state that a clean restart can clear.", confidence: "low" },
+  ],
+  replacement: [
+    { text: "Transit damage before delivery to the customer.", confidence: "medium" },
+    { text: "An incomplete or wrong item packed at the shop.", confidence: "medium" },
+  ],
+};
+
+const PUBLIC_SUPPORT_STEPS = {
+  battery: [
+    { title: "Charge from a different socket", action: "Charge the device from a different wall socket with the original cable for at least 30 minutes and watch whether the charge level rises." },
+    { title: "Restart and close background apps", action: "Restart the device and close background apps so nothing keeps the processor and battery busy while it charges." },
+    { title: "Check the charging port", action: "Look into the charging port for dust or lint and remove it gently with a dry brush; do not insert metal objects." },
+  ],
+  screen: [
+    { title: "Restart the device", action: "Press and hold the power button to restart the device and check whether the line on the display is still there." },
+    { title: "Check display settings", action: "Open the display settings and switch the refresh rate or brightness once to rule out a software glitch." },
+    { title: "Remove the case and screen guard", action: "Take off any case or screen protector that presses on the edge of the display and check again." },
+  ],
+  repair: [
+    { title: "Power-cycle the product", action: "Switch the product off, unplug it for one full minute, then plug it back in and switch it on again." },
+    { title: "Check the cable and socket", action: "Try a different cable and a different wall socket to rule out a broken lead or an unpowered outlet." },
+    { title: "Reset through the menu", action: "Use the product's own settings menu to run a restart or factory reset without opening the casing." },
+  ],
+  replacement: [
+    { title: "Reconnect the accessory", action: "Unplug and reconnect the removable accessory or cable, then check whether the product behaves normally." },
+    { title: "Compare with the box", action: "Check the model number on the product sticker against the box to confirm whether the wrong model was packed." },
+    { title: "Record the damage", action: "Take clear photos of the damage or the missing part so the shop can compare it with the invoice." },
+  ],
+};
+
+function publicSupportReply(language, safetyFlag, hasSteps) {
+  if (language === "bn") {
+    if (safetyFlag) {
+      return "পণ্যটি ব্যবহার বন্ধ রাখুন এবং বিদ্যুৎ সংযোগ বিচ্ছিন্ন করুন। ধোঁয়া, স্পার্ক, ফোলা ব্যাটারি বা বিদ্যুৎস্পৃষ্ট হওয়ার ঝুঁকি থাকলে দ্রুত পেশাদার পরিদর্শন করান। নিচে তারিখ বেছে নিয়ে দোকানে আসুন।";
+    }
+    return hasSteps
+      ? "সমস্যাটি জানানোর জন্য ধন্যবাদ। নিরাপদ কয়েকটি ধাপ দেখা যাক — নিচের প্রশ্নের উত্তর দিন।"
+      : "সমস্যাটি জানানোর জন্য ধন্যবাদ। নিচে তারিখ বেছে নিয়ে দোকানে আসুন; দোকানদার পণ্যটি পরীক্ষা করবেন।";
+  }
+  if (language === "banglish") {
+    return safetyFlag
+      ? "Product ta use kora bondho korun ebong plug khule felun. Dhoya, spark, fola battery ba shock er risk thakle sathe sathe professional check koran. Niche date select kore dokane asun."
+      : "Problem ta jananor jonno dhonnobad. Niche koyekta safe step ache — protita question er uttor din.";
+  }
+  if (safetyFlag) {
+    return "Stop using the product and unplug it. If there is smoke, sparks, a swollen battery or any electric-shock risk, seek professional inspection immediately. Choose a visit date below.";
+  }
+  return hasSteps
+    ? "Thanks for describing the problem. Let us try a few safe checks — answer each question below."
+    : "Thanks for describing the problem. Choose a visit date below and the shop will inspect the product.";
+}
+
+function publicSupportStepQuestion(language, position, total, step) {
+  if (language === "bn") {
+    return `ধাপ ${position}/${total}: ${step.action}\n\nএই ধাপে কি সমস্যাটি সমাধান হয়েছে?`;
+  }
+  if (language === "banglish") {
+    return `Step ${position}/${total}: ${step.action}\n\nEte ki problem solve holo?`;
+  }
+  return `Step ${position}/${total}: ${step.action}\n\nDid this step solve the problem?`;
+}
+
+function publicSupportTroubleshootingView(state, language, baseReply = "") {
+  if (state.status === "resolved") {
+    return {
+      customerReply: "Great — the problem is resolved, so no appointment is needed. If it returns, start a new support chat from this page.",
+      troubleshooting: {
+        status: "resolved",
+        appointmentRequired: false,
+        currentStep: null,
+        total: state.steps.length,
+        index: state.index,
+        steps: state.steps,
+      },
+    };
+  }
+  if (state.status === "exhausted") {
+    return {
+      customerReply: "We have completed the safe checks, but the problem remains. Choose a visit date below and bring the product to the shop for inspection.",
+      troubleshooting: {
+        status: "exhausted",
+        appointmentRequired: true,
+        currentStep: null,
+        total: state.steps.length,
+        index: state.index,
+        steps: state.steps,
+      },
+    };
+  }
+  const step = state.steps[state.index];
+  if (!step) return null;
+  const question = publicSupportStepQuestion(language, state.index + 1, state.steps.length, step);
+  const prefix = baseReply ? `${baseReply}\n\n` : "";
+  return {
+    customerReply: `${prefix}${question}`.slice(0, 600),
+    troubleshooting: {
+      status: "in_progress",
+      appointmentRequired: false,
+      currentStep: { index: state.index, total: state.steps.length, title: step.title, action: step.action },
+      total: state.steps.length,
+      index: state.index,
+      steps: state.steps,
+    },
+  };
+}
+
+function publicSupportFallbackTriage(language, safetyFlag = false) {
+  return {
+    issueSummary: null,
+    issueCategory: "other",
+    possibleCauses: [],
+    followUpQuestion: null,
+    customerReply: publicSupportReply(language, safetyFlag, false),
+    safetyFlag,
+    troubleshootingSteps: [],
+    troubleshooting: { status: "none", appointmentRequired: false, currentStep: null, total: 0, index: 0, steps: [] },
+    aiGenerated: false,
+    aiStatus: "fallback",
+    language,
+  };
+}
+
+function publicSupportTriage(session, body) {
+  const problem = String(body?.problemText || "").replace(/\s+/g, " ").trim().slice(0, PUBLIC_SUPPORT_PROBLEM_LIMIT);
+  const answers = Array.isArray(body?.followUpAnswers)
+    ? body.followUpAnswers.map((value) => String(value || "").slice(0, 500)).filter(Boolean)
+    : [];
+  const language = publicSupportDetectLanguage(problem);
+  const stepOutcome =
+    body?.stepOutcome === "resolved" || body?.stepOutcome === "not_resolved" ? body.stepOutcome : null;
+  const state = session.troubleshooting || { steps: [], index: 0, status: "none" };
+
+  // The "did this step solve it?" answer is deterministic: it only advances or
+  // ends the stored step flow and can never invent a new step.
+  if (state.status === "in_progress" && stepOutcome) {
+    let next;
+    if (stepOutcome === "resolved") next = { ...state, status: "resolved" };
+    else if (state.index + 1 < state.steps.length) next = { ...state, index: state.index + 1, status: "in_progress" };
+    else next = { ...state, status: "exhausted" };
+    session.troubleshooting = next;
+    const presented = publicSupportTroubleshootingView(next, language);
+    return { ...publicSupportFallbackTriage(language), ...presented, aiStatus: "step" };
+  }
+
+  if (!problem) fail(400, "invalid-argument", "Describe the problem first.");
+
+  session.turns += 1;
+  const safetyFlag = publicSupportHazard(`${problem} ${answers.join(" ")}`);
+  const category = publicSupportIssueCategory(problem);
+  const causes = (PUBLIC_SUPPORT_CAUSES[category] || PUBLIC_SUPPORT_CAUSES.repair).slice();
+  const steps = safetyFlag ? [] : (PUBLIC_SUPPORT_STEPS[category] || PUBLIC_SUPPORT_STEPS.repair).slice();
+  session.lastIssue = {
+    summary: problem.slice(0, 200) || null,
+    category,
+    causes,
+    confidence: steps.length ? "medium" : "low",
+    aiGenerated: true,
+  };
+  const base = {
+    issueSummary: problem.slice(0, 200) || null,
+    issueCategory: category,
+    possibleCauses: causes,
+    followUpQuestion: steps.length ? null : "When did you first notice the problem?",
+    customerReply: publicSupportReply(language, safetyFlag, steps.length > 0),
+    safetyFlag,
+    troubleshootingSteps: steps,
+    aiGenerated: true,
+    aiStatus: "ok",
+    language,
+  };
+
+  // A finished flow (already resolved, or safe checks exhausted) stays finished;
+  // a new follow-up answer must not restart the step ladder.
+  if (state.status === "exhausted" || state.status === "resolved") {
+    session.troubleshooting = state;
+    return {
+      ...base,
+      troubleshootingSteps: [],
+      customerReply: publicSupportReply(language, false, false),
+      troubleshooting: {
+        status: state.status,
+        appointmentRequired: state.status === "exhausted",
+        currentStep: null,
+        total: state.steps.length,
+        index: state.index,
+        steps: state.steps,
+      },
+    };
+  }
+
+  if (steps.length) {
+    const nextState = { steps, index: 0, status: "in_progress" };
+    session.troubleshooting = nextState;
+    const presented = publicSupportTroubleshootingView(nextState, language, base.customerReply);
+    return { ...base, ...presented };
+  }
+
+  session.troubleshooting = { steps: [], index: 0, status: safetyFlag ? "unsafe" : "none" };
+  return {
+    ...base,
+    troubleshooting: {
+      status: safetyFlag ? "unsafe" : "none",
+      appointmentRequired: safetyFlag,
+      currentStep: null,
+      total: 0,
+      index: 0,
+      steps: [],
+    },
+  };
+}
+
+async function createPublicSupportSession(code) {
+  const found = await findQr(text(code, "QR code", 200));
+  const qr = { id: found.id, ...plain(found.data()) };
+  if (!qr?.ownerId) fail(404, "not-found", "This WarQ QR code was not found.");
+  const ownerSnap = await db.doc(`users/${qr.ownerId}`).get();
+  if (!ownerSnap.exists || !activeAccess(plain(ownerSnap.data()))) {
+    fail(403, "permission-denied", "This product support page is unavailable because the seller account is inactive.");
+  }
+  const token = `pss_${autoId()}${autoId()}`;
+  const at = Date.now();
+  const session = {
+    token,
+    ownerId: qr.ownerId,
+    qrId: qr.id,
+    qr,
+    createdAt: at,
+    expiresAt: at + PUBLIC_SUPPORT_SESSION_TTL_MS,
+    turns: 0,
+    troubleshooting: { steps: [], index: 0, status: "none" },
+    lastIssue: null,
+  };
+  publicSupportSessions.set(token, session);
+  const view = customerFacingQr(qr);
+  return {
+    sessionToken: token,
+    expiresAt: new Date(session.expiresAt).toISOString(),
+    product: {
+      productId: qr.productId || null,
+      productName: qr.productName || "",
+      productModel: qr.productModel || null,
+      brandName: qr.brandName || null,
+      category: qr.category || null,
+      productDescription: qr.productDescription || null,
+      productImageUrl: qr.productImageUrl || null,
+      specifications: qr.specifications || {},
+      warrantyTerms: qr.warrantyTerms || null,
+      officialUrl: qr.officialUrl || null,
+    },
+    warranty: {
+      status: view.warrantyStatus,
+      activationDate: view.activatedAt || null,
+      expiryDate: view.warrantyExpiresAt || null,
+    },
+  };
+}
+
+async function requirePublicSupportSession(token) {
+  const value = String(token || "");
+  const session = value ? publicSupportSessions.get(value) : null;
+  if (!session || session.expiresAt <= Date.now()) {
+    if (session) publicSupportSessions.delete(value);
+    fail(401, "unauthenticated", "This support session is invalid or expired.");
+  }
+  const ownerSnap = await db.doc(`users/${session.ownerId}`).get();
+  if (!ownerSnap.exists || !activeAccess(plain(ownerSnap.data()))) {
+    fail(403, "permission-denied", "This product support page is unavailable because the seller account is inactive.");
+  }
+  return session;
+}
+
+async function publicSupportAvailabilityPayload(session) {
+  const schedule = await loadSupportSchedule(session.ownerId);
+  const items = await expireSupportRequests(session.ownerId);
+  const booked = items.filter((item) => item.status === "booked");
+  const bookedByDate = new Map();
+  for (const item of booked) {
+    bookedByDate.set(item.serviceDate, (bookedByDate.get(item.serviceDate) || 0) + 1);
+  }
+  const dailyLimit = schedule?.dailyAppointmentLimit || SUPPORT_DEFAULT_DAILY;
+  const today = dhakaTodayKey();
+
+  const previous = items
+    .filter((item) => item.status === "expired" && item.qrId === session.qrId)
+    .sort((a, b) => compareDateKeys(b.serviceDate, a.serviceDate))[0];
+  const previousExpiredAppointment = previous
+    ? {
+        requestId: previous.id,
+        status: "expired",
+        serviceDate: previous.serviceDate,
+        expiredAt: previous.expiredAt || null,
+      }
+    : null;
+
+  const capacity = {
+    activeAppointmentCount: booked.length,
+    remainingAppointmentCapacity: Math.max(0, SUPPORT_MAX_ACTIVE - booked.length),
+    maxActiveAppointments: SUPPORT_MAX_ACTIVE,
+  };
+
+  if (!schedule?.configured) {
+    return {
+      timezone: "Asia/Dhaka",
+      ...capacity,
+      scheduleConfigured: false,
+      dailyAppointmentLimit: dailyLimit,
+      maxDailyAppointments: SUPPORT_MAX_DAILY,
+      dateAvailability: [],
+      availableDates: [],
+      requestedDate: null,
+      previousExpiredAppointment,
+      reason: "schedule_not_configured",
+    };
+  }
+
+  const dateAvailability = [];
+  for (let offset = 0; offset <= PUBLIC_SUPPORT_HORIZON_DAYS; offset += 1) {
+    const key = addDaysToKey(today, offset);
+    if (!supportIsOpenDate(schedule, key)) continue;
+    const count = bookedByDate.get(key) || 0;
+    dateAvailability.push({
+      date: key,
+      booked: count,
+      limit: dailyLimit,
+      remaining: Math.max(0, dailyLimit - count),
+    });
+  }
+  const availableDates = dateAvailability.filter((entry) => entry.remaining > 0).map((entry) => entry.date);
+
+  return {
+    timezone: "Asia/Dhaka",
+    ...capacity,
+    scheduleConfigured: true,
+    dailyAppointmentLimit: dailyLimit,
+    maxDailyAppointments: SUPPORT_MAX_DAILY,
+    dateAvailability,
+    availableDates,
+    requestedDate: null,
+    previousExpiredAppointment,
+    reason: availableDates.length > 0 ? null : "daily_capacity_full",
+  };
+}
+
+function publicSupportBookingResponse(item, schedule) {
+  const dailyLimit = schedule?.dailyAppointmentLimit || SUPPORT_DEFAULT_DAILY;
+  return {
+    requestReceipt: `rcpt_${item.id}`,
+    requestId: item.id,
+    status: item.status,
+    maskedPhone: item.maskedPhone || (item.phoneLast4 ? `***${item.phoneLast4}` : "***"),
+    serviceDate: item.serviceDate,
+    dailyAppointmentLimit: dailyLimit,
+    maxDailyAppointments: SUPPORT_MAX_DAILY,
+    maxActiveAppointments: SUPPORT_MAX_ACTIVE,
+    timezone: "Asia/Dhaka",
+  };
+}
+
+async function publicSupportConfigHandler() {
+  return publicSupportConfigPayload();
+}
+
+async function publicSupportSessionHandler(request) {
+  return createPublicSupportSession(request.body?.code);
+}
+
+async function publicSupportAvailabilityHandler(request) {
+  const session = await requirePublicSupportSession(request.body?.sessionToken);
+  return publicSupportAvailabilityPayload(session);
+}
+
+async function publicSupportTriageHandler(request) {
+  const session = await requirePublicSupportSession(request.body?.sessionToken);
+  return publicSupportTriage(session, request.body);
+}
+
+async function publicSupportSubmitHandler(request) {
+  const session = await requirePublicSupportSession(request.body?.sessionToken);
+  const phone = formatBdPhoneNumber(String(request.body?.customerPhone || ""));
+  if (!isValidBdPhoneNumber(phone)) {
+    fail(422, "invalid-phone", "Enter a valid Bangladeshi mobile number.");
+  }
+  const serviceDate = String(request.body?.serviceDate || "").slice(0, 10);
+  const today = dhakaTodayKey();
+  const horizon = addDaysToKey(today, PUBLIC_SUPPORT_HORIZON_DAYS);
+  if (!isValidDateKey(serviceDate) || compareDateKeys(serviceDate, today) < 0 || compareDateKeys(serviceDate, horizon) > 0) {
+    fail(400, "invalid-argument", "Choose an available date within the next 60 days.");
+  }
+  const problem = optionalText(request.body?.problemText, PUBLIC_SUPPORT_PROBLEM_LIMIT);
+  const idempotencyKey = optionalText(request.body?.idempotencyKey, 64);
+  const schedule = await loadSupportSchedule(session.ownerId);
+  if (!schedule?.configured) {
+    fail(409, "failed-precondition", "The shop has not configured appointment days yet.");
+  }
+  if (!supportIsOpenDate(schedule, serviceDate)) {
+    fail(422, "invalid-date", "The shop is closed on the selected date.");
+  }
+
+  const items = await ensureSupportRequests(session.ownerId);
+  if (idempotencyKey) {
+    const existing = items.find((item) => item.idempotencyKey === idempotencyKey);
+    if (existing) {
+      const response = publicSupportBookingResponse(existing, schedule);
+      publicSupportReceipts.set(response.requestReceipt, response);
+      return response;
+    }
+  }
+  const bookedThatDay = items.filter((item) => item.status === "booked" && item.serviceDate === serviceDate).length;
+  const dailyLimit = schedule.dailyAppointmentLimit || SUPPORT_DEFAULT_DAILY;
+  if (bookedThatDay >= dailyLimit) {
+    fail(409, "resource-exhausted", `This date has reached its ${dailyLimit} appointment limit. Please choose another date.`);
+  }
+
+  const qr = session.qr;
+  const requestId = `support-public-${autoId()}`;
+  const at = now();
+  const phoneLast4 = phone.slice(-4);
+  const maskedPhone = `***${phoneLast4}`;
+  const issue = session.lastIssue || {
+    summary: problem ? problem.slice(0, 200) : null,
+    category: "other",
+    causes: [],
+    aiGenerated: false,
+  };
+  const item = {
+    id: requestId,
+    ownerId: session.ownerId,
+    qrId: session.qrId,
+    qrCode: qr.code || null,
+    productId: qr.productId || null,
+    productName: qr.productName || "Product",
+    productModel: qr.productModel || "",
+    brandName: qr.brandName || "",
+    issueCategory: issue.category || "other",
+    problemText: problem || "",
+    issueSummary: issue.summary || "",
+    aiGenerated: Boolean(issue.aiGenerated),
+    possibleCauses: Array.isArray(issue.causes) ? issue.causes : [],
+    customerName: "",
+    customerPhone: phone,
+    phoneLast4,
+    maskedPhone,
+    warrantyStatus: supportWarrantyLabel(qr),
+    serviceDate,
+    status: "booked",
+    riskFlagCount: 0,
+    idempotencyKey: idempotencyKey || null,
+    createdAt: at,
+    updatedAt: at,
+    resolvedAt: null,
+    returnedAt: null,
+    expiredAt: null,
+    events: [
+      {
+        event_type: "booked",
+        from_status: null,
+        to_status: "booked",
+        actor_type: "customer",
+        details: { serviceDate },
+        created_at: at,
+      },
+    ],
+  };
+  const next = [...items, item];
+  await writeSupportDoc(session.ownerId, "Queue", { items: next, seededAt: now() });
+  await audit(session.ownerId, "support_request_booked", requestId, { serviceDate });
+  const response = publicSupportBookingResponse(item, schedule);
+  publicSupportReceipts.set(response.requestReceipt, response);
+  return response;
+}
+
+async function publicSupportStatusHandler(request) {
+  const receipt = String(request.body?.receipt || "");
+  const snapshot = publicSupportReceipts.get(receipt);
+  if (!snapshot) fail(404, "not-found", "Appointment not found.");
+  return {
+    requestId: snapshot.requestId,
+    status: snapshot.status,
+    maskedPhone: snapshot.maskedPhone,
+    serviceDate: snapshot.serviceDate,
+    timezone: "Asia/Dhaka",
+  };
+}
+
 const API_HANDLERS = {
   updateLanguage: updateLanguageHandler,
   dashboardSummary: dashboardSummaryHandler,
@@ -4665,6 +5238,12 @@ const API_HANDLERS = {
   resolveSupportRequest: resolveSupportRequestHandler,
   supportRequestRisk: supportRequestRiskHandler,
   reviewSupportRequestRisk: reviewSupportRequestRiskHandler,
+  "publicSupport/config": publicSupportConfigHandler,
+  "publicSupport/session": publicSupportSessionHandler,
+  "publicSupport/availability": publicSupportAvailabilityHandler,
+  "publicSupport/triage": publicSupportTriageHandler,
+  "publicSupport/submit": publicSupportSubmitHandler,
+  "publicSupport/status": publicSupportStatusHandler,
   adminSupportQueue: adminSupportQueueHandler,
   adminOpenSupport: adminOpenSupportHandler,
   adminSendSupportMessage: adminSendSupportMessageHandler,
