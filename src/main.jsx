@@ -364,6 +364,17 @@ const APP_VIEWS = new Set([
   "support",
 ]);
 
+/** Reads the `section` deep-link slug from an in-app hash route. */
+function sectionFromHash(hash) {
+  const queryIndex = String(hash || "").indexOf("?");
+  if (queryIndex === -1) return "";
+  try {
+    return new URLSearchParams(hash.slice(queryIndex + 1)).get("section") || "";
+  } catch {
+    return "";
+  }
+}
+
 function parseAppRoute(hash = window.location.hash) {
   const pathScan = window.location.pathname.match(/\/scan\/([^/?#]+)/i);
   if (pathScan) {
@@ -373,13 +384,14 @@ function parseAppRoute(hash = window.location.hash) {
       scan: decodeURIComponent(pathScan[1]),
       admin: false,
       sandbox: "",
+      section: "",
     };
   }
   if (!hash || hash === "#" || hash === "#/") {
-    return { view: "dashboard", product: false, scan: "", admin: false, sandbox: "" };
+    return { view: "dashboard", product: false, scan: "", admin: false, sandbox: "", section: "" };
   }
   if (hash === "#/admin" || hash.startsWith("#/admin/")) {
-    return { view: "dashboard", product: false, scan: "", admin: true, sandbox: "" };
+    return { view: "dashboard", product: false, scan: "", admin: true, sandbox: "", section: "" };
   }
   // Demo seam: the sandbox checkout is a demo-only route.
   const sandboxMatch = hash.match(/^#\/sandbox\/([^/?#]+)/);
@@ -390,6 +402,7 @@ function parseAppRoute(hash = window.location.hash) {
       scan: "",
       admin: false,
       sandbox: decodeURIComponent(sandboxMatch[1]),
+      section: "",
     };
   }
   const scanMatch = hash.match(/^#\/scan\/([^/?#]+)/);
@@ -400,9 +413,10 @@ function parseAppRoute(hash = window.location.hash) {
       scan: decodeURIComponent(scanMatch[1]),
       admin: false,
       sandbox: "",
+      section: "",
     };
   }
-  const appMatch = hash.match(/^#\/app\/([a-z]+)(\/product)?/);
+  const appMatch = hash.match(/^#\/app\/([a-z]+)(\/product)?(\?[^#]*)?/);
   if (appMatch && APP_VIEWS.has(appMatch[1])) {
     return {
       view: appMatch[1],
@@ -410,30 +424,32 @@ function parseAppRoute(hash = window.location.hash) {
       scan: "",
       admin: false,
       sandbox: "",
+      section: sectionFromHash(hash),
     };
   }
-  return { view: "dashboard", product: false, scan: "", admin: false, sandbox: "" };
+  return { view: "dashboard", product: false, scan: "", admin: false, sandbox: "", section: "" };
 }
 
-function appHash(view, withProduct = false) {
+function appHash(view, withProduct = false, section = "") {
   const safe = APP_VIEWS.has(view) ? view : "dashboard";
-  return withProduct ? `#/app/${safe}/product` : `#/app/${safe}`;
+  const base = withProduct ? `#/app/${safe}/product` : `#/app/${safe}`;
+  return section ? `${base}?section=${encodeURIComponent(section)}` : base;
 }
 
-function pushAppRoute(view, withProduct = false) {
-  const next = appHash(view, withProduct);
+function pushAppRoute(view, withProduct = false, section = "") {
+  const next = appHash(view, withProduct, section);
   if (window.location.hash === next) return;
   window.history.pushState(
-    { warq: true, view, product: withProduct },
+    { warq: true, view, product: withProduct, section: section || "" },
     "",
     next,
   );
 }
 
-function replaceAppRoute(view, withProduct = false) {
-  const next = appHash(view, withProduct);
+function replaceAppRoute(view, withProduct = false, section = "") {
+  const next = appHash(view, withProduct, section);
   window.history.replaceState(
-    { warq: true, view, product: withProduct },
+    { warq: true, view, product: withProduct, section: section || "" },
     "",
     next,
   );
@@ -8451,6 +8467,7 @@ function App() {
   const [user, setUser] = useState(undefined),
     [data, setData] = useState(null),
     [view, setView] = useState(initialRoute.view),
+    [routeSection, setRouteSection] = useState(initialRoute.section || ""),
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(null),
     [product, setProduct] = useState(null),
@@ -8655,6 +8672,7 @@ function App() {
       }
       setCode("");
       setView(route.view);
+      setRouteSection(route.section || "");
       if (!route.product) {
         setProduct(null);
         setFocusQrCode("");
@@ -8689,10 +8707,10 @@ function App() {
     const route = parseAppRoute();
     if (route.admin || route.scan || route.sandbox) return;
     if (!navReadyRef.current) {
-      replaceAppRoute(view || "dashboard", Boolean(product));
+      replaceAppRoute(view || "dashboard", Boolean(product), routeSection);
       navReadyRef.current = true;
     }
-  }, [user?.uid, data?.user?.uid, view, Boolean(product)]);
+  }, [user?.uid, data?.user?.uid, view, Boolean(product), routeSection]);
 
   const handlePrintSheets = (qrs, title) => {
     if (!qrs || !qrs.length) {
@@ -9219,12 +9237,13 @@ function App() {
         </div>
       </main>
     );
-  const navigation = (target) => {
+  const navigation = (target, section = "") => {
     setScannerOpen(false);
     setProduct(null);
     setFocusQrCode("");
+    setRouteSection(section || "");
     setView(target);
-    pushAppRoute(target, false);
+    pushAppRoute(target, false, section || "");
     if (target === "qrs" || target === "requests") {
       void ensureWorkspaceData();
     } else if (target === "dashboard" && dataRef.current?.user) {
@@ -9255,7 +9274,7 @@ function App() {
   };
   const openRankings = (sort = "units") => {
     setRankingsSort(sort);
-    navigation("products");
+    navigation("products", sort === "returns" ? "products-most-returned" : "products-best-selling");
   };
   const closeProduct = () => {
     pendingScrollRestoreRef.current = dashboardScrollRef.current;
@@ -9413,6 +9432,7 @@ function App() {
     <ReportPage
       data={data}
       range={reportRange}
+      section={routeSection}
       onChangeRange={handleReportRangeChange}
       onBack={() => navigation("dashboard")}
       onViewRankings={openRankings}
@@ -9420,6 +9440,7 @@ function App() {
   ) : view === "products" ? (
     <TopProductsView
       range={reportRange}
+      section={routeSection}
       onChangeRange={setReportRange}
       onBack={() => navigation("dashboard")}
       initialSort={rankingsSort}
@@ -9513,7 +9534,7 @@ function App() {
       reportRange={reportRange}
       onReportRangeChange={handleReportRangeChange}
       loadingPeriod={loadingPeriod}
-      onOpenReport={() => navigation("report")}
+      onOpenReport={(section) => navigation("report", section || "")}
       onViewRankings={openRankings}
       onReturnSale={handleReturnSale}
       catalogState={catalogState}

@@ -13,6 +13,7 @@ import {
 import { api } from "./api";
 import { defaultRange, rangeDateBounds } from "./report-analytics";
 import { PeriodToolbar, ProductThumb } from "./report-ui";
+import { useSectionScroll } from "./section-nav";
 import { useI18n } from "./i18n";
 
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -39,6 +40,15 @@ function sortChoiceFor(initialSort) {
   return allowed.has(candidate) ? candidate : "units:desc";
 }
 
+// Deep-link slugs used by the dashboard spotlights ("view top products" /
+// "view most returned") so the ranking opens on the matching sort and refresh
+// or back/forward keeps it.
+function sortSectionChoice(section) {
+  if (section === "products-most-returned") return "returns";
+  if (section === "products-best-selling") return "units";
+  return "";
+}
+
 /**
  * Dedicated product-performance view.
  *
@@ -47,7 +57,7 @@ function sortChoiceFor(initialSort) {
  * date range are all applied before aggregation, which keeps this view usable
  * with tens of thousands of products.
  */
-export function TopProductsView({ range, onChangeRange, onBack, initialSort = "units" }) {
+export function TopProductsView({ range, onChangeRange, onBack, initialSort = "units", section = "" }) {
   const { t, lang, formatMoney, formatNumber, formatPeriodLabel } = useI18n();
   const sortOptions = useMemo(
     () => [
@@ -59,7 +69,7 @@ export function TopProductsView({ range, onChangeRange, onBack, initialSort = "u
     ],
     [lang],
   );
-  const [sortValue, setSortValue] = useState(() => sortChoiceFor(initialSort));
+  const [sortValue, setSortValue] = useState(() => sortChoiceFor(sortSectionChoice(section) || initialSort));
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 320);
   const [page, setPage] = useState(1);
@@ -74,6 +84,15 @@ export function TopProductsView({ range, onChangeRange, onBack, initialSort = "u
     totalPages: 1,
     pageTotals: { units: 0, revenue: 0 },
   });
+
+  // Keep the ranking in sync when a deep link changes the requested sort.
+  useEffect(() => {
+    const nextSort = sortSectionChoice(section);
+    if (nextSort) setSortValue(sortChoiceFor(nextSort));
+  }, [section]);
+
+  // Reveal the ranking panel when arrived via a section shortcut.
+  useSectionScroll(section ? "products-rankings" : "");
 
   const requestRef = useRef(0);
   const { fromDate, toDate } = useMemo(() => rangeDates(range), [range]);
@@ -154,7 +173,7 @@ export function TopProductsView({ range, onChangeRange, onBack, initialSort = "u
 
       <PeriodToolbar range={range} onChange={onChangeRange} />
 
-      <article className="panel analytics-panel product-rankings-panel" aria-busy={loading}>
+      <article className="panel analytics-panel product-rankings-panel" id="products-rankings" aria-busy={loading}>
         <div className="panel-heading">
           <div>
             <p>{t("report.tabs.productsStickers")}</p>

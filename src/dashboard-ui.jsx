@@ -33,6 +33,32 @@ import { categorySearchText, normalizeCategory } from "../shared/categories.js";
 
 const CATALOG_PAGE_SIZE = 12;
 
+// Shows the product photo when one exists, mirroring the QR folder thumbnails.
+// Falls back to the product initial so cards never render an empty tile.
+function CatalogProductThumb({ src, name }) {
+  const [failed, setFailed] = useState(false);
+  const initial = String(name || "P").trim().charAt(0).toUpperCase() || "P";
+  const showImage = Boolean(src) && !failed;
+  return (
+    <span
+      className={`product-card-avatar${showImage ? " has-image" : ""}`}
+      aria-hidden="true"
+    >
+      {showImage ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        initial
+      )}
+    </span>
+  );
+}
+
 export function DashboardSkeleton() {
   return (
     <section className="page dashboard-page dashboard-skeleton" aria-busy="true" aria-label="Loading dashboard">
@@ -361,7 +387,7 @@ export function Dashboard({
           </div>
         </article>
 
-        <article className="kpi-card tone-teal is-clickable" onClick={onOpenReport}>
+        <article className="kpi-card tone-teal is-clickable" onClick={() => onOpenReport("report-customers")}>
           <div className="kpi-card-top">
             <span className="kpi-card-label">
               {t("dashboard.registeredCustomers")}
@@ -387,7 +413,7 @@ export function Dashboard({
           </div>
         </article>
 
-        <article className="kpi-card tone-green is-clickable" onClick={onOpenReport}>
+        <article className="kpi-card tone-green is-clickable" onClick={() => onOpenReport("report-warranties")}>
           <div className="kpi-card-top">
             <span className="kpi-card-label">
               {t("dashboard.activeWarranties")}
@@ -456,7 +482,7 @@ export function Dashboard({
             <button
               type="button"
               className={`ops-item ${expiringWarrantiesCount > 0 ? "is-alert" : ""}`}
-              onClick={onOpenReport}
+              onClick={() => onOpenReport("report-expiring-warranties")}
             >
               <span className="ops-item-left">
                 <span className="ops-item-icon"><Clock size={16} /></span>
@@ -491,7 +517,7 @@ export function Dashboard({
               <ChevronRight size={15} />
             </button>
 
-            <button type="button" className="ops-item" onClick={onOpenReport}>
+            <button type="button" className="ops-item" onClick={() => onOpenReport("report-expired-warranties")}>
               <span className="ops-item-left">
                 <span className="ops-item-icon"><AlertTriangle size={16} /></span>
                 <span className="ops-item-text">
@@ -580,7 +606,7 @@ export function Dashboard({
               <p>{t("dashboard.recentCustomersEyebrow")}</p>
               <h2>{t("dashboard.recentCustomersTitle")}</h2>
             </div>
-            <button type="button" className="text-button" onClick={onOpenReport}>
+            <button type="button" className="text-button" onClick={() => onOpenReport("report-customers")}>
               {t("dashboard.fullReports")} →
             </button>
           </div>
@@ -677,13 +703,7 @@ export function Dashboard({
                         aria-label={product.productName}
                       >
                         <span className="product-card-top">
-                          <span className={`product-card-avatar${product.productImageUrl ? " has-image" : ""}`} aria-hidden="true">
-                            {product.productImageUrl ? (
-                              <img src={product.productImageUrl} alt="" loading="lazy" decoding="async" />
-                            ) : (
-                              String(product.productName || "P").trim().charAt(0).toUpperCase() || "P"
-                            )}
-                          </span>
+                          <CatalogProductThumb src={product.productImageUrl} name={product.productName} />
                           <span className="product-card-id">
                             <strong className="product-card-name" title={product.productName}>{product.productName}</strong>
                             <small className="product-card-brand" title={[product.brandName, product.productModel].filter(Boolean).join(" · ")}>

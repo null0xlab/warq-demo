@@ -67,6 +67,7 @@ import { DataToolbarSelect } from "./ui-enhancements";
 import { CategoryIcon } from "./category-icons";
 import { SearchBar } from "./search-bar";
 import { useDebouncedValue } from "./use-search";
+import { useSectionScroll } from "./section-nav";
 import { CATEGORY_GROUPS, categoryGroup, categoryLabel as sharedCategoryLabel, groupLabel } from "../shared/categories.js";
 
 const WARRANTY_COLORS = ["#22c55e", "#f97316", "#ef4444", "#64748b"];
@@ -76,6 +77,23 @@ const WARRANTY_PILL = {
   voided: "warning",
   no_warranty: "neutral",
   pending_activation: "warning",
+};
+
+/**
+ * Deep-link slugs used by dashboard and other shortcuts to open an exact
+ * report section. `tab` selects which analytics group renders, `anchor` is the
+ * DOM id the page scrolls to, and `warrantyFilter` (optional) pre-selects the
+ * coverage-table status so the relevant rows are visible on arrival.
+ */
+const REPORT_SECTIONS = {
+  "report-performance": { tab: "performance", anchor: "report-performance" },
+  "report-customers": { tab: "customers", anchor: "report-customers" },
+  "report-warranties": { tab: "warranties", anchor: "report-warranties" },
+  "report-warranty-coverage": { tab: "warranties", anchor: "report-warranty-coverage" },
+  "report-expiring-warranties": { tab: "warranties", anchor: "report-warranty-coverage", warrantyFilter: "expiring_soon" },
+  "report-expired-warranties": { tab: "warranties", anchor: "report-warranty-coverage", warrantyFilter: "expired" },
+  "report-products-stickers": { tab: "productsStickers", anchor: "report-products-stickers" },
+  "report-financials": { tab: "financials", anchor: "report-financials" },
 };
 
 export { rangeDateBounds };
@@ -1853,14 +1871,20 @@ function ServerCustomerTable({ fromDate, toDate }) {
   );
 }
 
-function ServerWarrantyTable({ fromDate, toDate }) {
+function ServerWarrantyTable({ fromDate, toDate, id, initialStatus = "all" }) {
   const { t, formatNumber, formatDateTime } = useI18n();
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState(initialStatus || "all");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 250);
   const [page, setPage] = useState(1);
   const [state, setState] = useState({ loading: true, error: "", items: [], total: 0, totalPages: 1 });
   const reqSeq = useRef(0);
+
+  // Deep links can request a specific status (e.g. "expiring_soon"); apply it
+  // when the requested filter changes without clobbering a manual selection.
+  useEffect(() => {
+    if (initialStatus) setStatusFilter(initialStatus);
+  }, [initialStatus]);
 
   useEffect(() => { setPage(1); }, [fromDate, toDate, statusFilter, debouncedSearch]);
 
@@ -1903,7 +1927,7 @@ function ServerWarrantyTable({ fromDate, toDate }) {
   };
 
   return (
-    <article className="panel analytics-panel warranty-coverage-panel">
+    <article className="panel analytics-panel warranty-coverage-panel" id={id}>
       <div className="panel-heading">
         <div>
           <p>{t("report.warrantySectionTitle")}</p>
@@ -2005,7 +2029,7 @@ function ServerWarrantyTable({ fromDate, toDate }) {
   );
 }
 
-export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings }) {
+export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings, section = "" }) {
   const {
     t,
     formatMoney,
@@ -2018,11 +2042,23 @@ export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings 
   } = useI18n();
   const currentRange = range || defaultRange();
   const { fromDate, toDate, periodType } = useMemo(() => rangeDateBounds(currentRange), [currentRange]);
-  const [activeTab, setActiveTab] = useState("overview");
+  const sectionConfig = REPORT_SECTIONS[section] || null;
+  // Seed the active tab from the deep link so the target section is already
+  // rendered on the first paint (avoids scrolling to a block that later moves).
+  const [activeTab, setActiveTab] = useState(() => sectionConfig?.tab || "overview");
   const [reportState, setReportState] = useState({ loading: true, error: "", payload: null });
   const [exportBusy, setExportBusy] = useState("");
   const [exportErr, setExportErr] = useState("");
   const reqSeq = useRef(0);
+
+  useEffect(() => {
+    const cfg = REPORT_SECTIONS[section];
+    if (cfg?.tab) setActiveTab(cfg.tab);
+  }, [section]);
+
+  // Reveal the requested section once it has rendered (and re-reveal on
+  // back/forward or a fresh deep link).
+  useSectionScroll(sectionConfig?.anchor || "");
 
   const loadReport = useCallback(() => {
     const seq = ++reqSeq.current;
@@ -2239,7 +2275,7 @@ export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings 
           {/* Business Performance */}
           {showSection("performance") && (
             <>
-              <div className="analytics-stat-grid is-six">
+              <div className="analytics-stat-grid is-six" id="report-performance">
                 <MiniStat
                   label={t("dashboard.totalRevenue")}
                   tip={t("dashboard.totalRevenueTip")}
@@ -2315,7 +2351,7 @@ export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings 
           {/* Customer Analytics */}
           {showSection("customers") && (
             <>
-              <div className="analytics-stat-grid is-four">
+              <div className="analytics-stat-grid is-four" id="report-customers">
                 <MiniStat
                   label={t("report.totalRegisteredCustomers")}
                   tip={t("dashboard.registeredCustomersTip")}
@@ -2359,7 +2395,7 @@ export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings 
           {/* Warranty Analytics */}
           {showSection("warranties") && (
             <>
-              <div className="analytics-stat-grid is-four is-compact-four">
+              <div className="analytics-stat-grid is-four is-compact-four" id="report-warranties">
                 <MiniStat label={t("dashboard.activeWarranties")} value={formatNumber(warrTotals.active || 0)} Icon={BadgeCheck} tone="green" />
                 <MiniStat label={t("common.expired")} value={formatNumber(warrTotals.expired || 0)} Icon={Clock} tone="orange" />
                 <MiniStat label={t("common.voided")} value={formatNumber(warrTotals.voided || 0)} Icon={ShieldAlert} tone="red" />
@@ -2425,14 +2461,19 @@ export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings 
                 </article>
               </div>
 
-              <ServerWarrantyTable fromDate={fromDate} toDate={toDate} />
+              <ServerWarrantyTable
+                fromDate={fromDate}
+                toDate={toDate}
+                id="report-warranty-coverage"
+                initialStatus={sectionConfig?.warrantyFilter || ""}
+              />
             </>
           )}
 
           {/* Product & Sticker Analytics */}
           {showSection("productsStickers") && (
             <>
-              <div className="analytics-stat-grid is-four">
+              <div className="analytics-stat-grid is-four" id="report-products-stickers">
                 <MiniStat label={t("report.totalStickerOrders")} value={formatNumber(stickerOrders.totalOrders || 0)} Icon={Package} tone="blue" />
                 <MiniStat label={t("report.totalStickersGenerated")} value={formatNumber(stickerOrders.totalStickersOrdered || 0)} Icon={Layers} tone="green" />
                 <MiniStat
@@ -2493,7 +2534,7 @@ export function ReportPage({ data, range, onChangeRange, onBack, onViewRankings 
           {/* Financial Overview */}
           {showSection("financials") && (
             <>
-              <div className="analytics-stat-grid is-six">
+              <div className="analytics-stat-grid is-six" id="report-financials">
                 <MiniStat label={t("report.grossRevenue")} value={formatMoney(totals.revenue || 0)} Icon={TrendingUp} tone="blue" />
                 <MiniStat label={t("report.totalCost")} value={formatMoney(totals.cost || 0)} Icon={Layers} tone="slate" />
                 <MiniStat label={t("dashboard.netProfit")} value={formatMoney(totals.profit || 0)} Icon={CircleDollarSign} tone="purple" />
