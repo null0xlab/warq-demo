@@ -1,0 +1,832 @@
+/* ============================================================================
+   DEMO-OWNED ADMIN CONSOLE POLISH
+   ----------------------------------------------------------------------------
+   Everything here is scoped under `.admin-page` (or `.admin-login`) so the
+   rules survive a sync from the production project, which overwrites every
+   file outside src/demo/**.
+
+   Loaded from demo-polish.css — the last stylesheet in the main bundle — so
+   these rules land after styles.css / improvements.css / responsive.css /
+   ui-polish.css / redesign-polish.css. The Support tab, manage-user modal and
+   auth screen pull extra CSS from lazy chunks (chat-board.css,
+   warranty-support-admin.css); the `.admin-page` prefix out-specifies those
+   single-class rules so nothing can out-order this file.
+
+   Design goals: one spacing/radius/shadow scale, a calm 4-up KPI grid, a
+   segmented tab control, scannable list rows, and consistent empty states —
+   without touching wording, markup or behaviour.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+   1. Tokens + shell
+   --------------------------------------------------------------------------- */
+
+.admin-page {
+  --adm-ink: #0f1c30;
+  --adm-ink-soft: #46586f;
+  --adm-muted: #7c8ca2;
+  --adm-line: #e6ebf3;
+  --adm-line-strong: #d6dfea;
+  --adm-surface: #ffffff;
+  --adm-canvas: #f7f9fc;
+  --adm-brand: #0e9a63;
+  --adm-brand-dark: #0b7a50;
+  --adm-brand-soft: #e8f7f0;
+  --adm-radius-lg: 18px;
+  --adm-radius: 14px;
+  --adm-radius-sm: 10px;
+  --adm-shadow-sm: 0 1px 2px rgba(15, 32, 56, 0.05);
+  --adm-shadow: 0 1px 2px rgba(15, 32, 56, 0.04), 0 10px 26px -18px rgba(15, 32, 56, 0.22);
+  --adm-shadow-lg: 0 6px 16px rgba(15, 32, 56, 0.07), 0 28px 56px -28px rgba(15, 32, 56, 0.3);
+  max-width: 1240px;
+  margin-inline: auto;
+}
+
+/* ---------------------------------------------------------------------------
+   2. Page header
+   --------------------------------------------------------------------------- */
+
+.admin-page .page-title.row-title {
+  align-items: flex-end;
+  gap: 20px;
+  margin-bottom: 22px;
+}
+
+.admin-page .page-title .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 9px;
+  border-radius: 999px;
+  background: var(--adm-brand-soft);
+  border: 1px solid #c9ecdd;
+  color: var(--adm-brand-dark);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+
+.admin-page .page-title h1 {
+  margin: 12px 0 6px;
+  font-size: clamp(24px, 2.7vw, 32px);
+  letter-spacing: -0.9px;
+  color: var(--adm-ink);
+}
+
+.admin-page .page-title p {
+  color: var(--adm-muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* ---------------------------------------------------------------------------
+   3. KPI stats — uniform 4-up grid (2-up on phones)
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+}
+
+@media (min-width: 760px) {
+  .admin-page .admin-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.admin-page .admin-stats .stat-card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-items: center;
+  column-gap: 11px;
+  row-gap: 6px;
+  min-height: 98px;
+  padding: 16px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface);
+  box-shadow: var(--adm-shadow-sm);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.admin-page .admin-stats .stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--adm-line-strong);
+  box-shadow: var(--adm-shadow);
+}
+
+.admin-page .admin-stats .stat-card::after {
+  content: "";
+  position: absolute;
+  top: -46px;
+  right: -40px;
+  bottom: auto;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(18, 155, 107, 0.16), transparent 72%);
+  pointer-events: none;
+}
+
+.admin-page .admin-stats .stat-card.blue::after {
+  background: radial-gradient(closest-side, rgba(37, 133, 211, 0.16), transparent 72%);
+}
+
+.admin-page .admin-stats .stat-card.purple::after {
+  background: radial-gradient(closest-side, rgba(130, 86, 223, 0.16), transparent 72%);
+}
+
+.admin-page .admin-stats .stat-card.orange::after {
+  background: radial-gradient(closest-side, rgba(212, 129, 29, 0.18), transparent 72%);
+}
+
+.admin-page .admin-stats .stat-card .stat-icon {
+  grid-column: 1;
+  grid-row: 1;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.admin-page .admin-stats .stat-card p {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.55px;
+  line-height: 1.25;
+  color: var(--adm-muted);
+}
+
+.admin-page .admin-stats .stat-card h3 {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  font-size: clamp(20px, 1.9vw, 24px);
+  font-weight: 800;
+  letter-spacing: -0.7px;
+  color: var(--adm-ink);
+  overflow-wrap: anywhere;
+}
+
+.admin-page .admin-stats .stat-card small {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin: 0;
+  font-size: 11px;
+  color: var(--adm-muted);
+}
+
+/* ---------------------------------------------------------------------------
+   4. Tab bar — segmented control that scrolls on narrow screens
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-tabs {
+  display: flex;
+  gap: 4px;
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 18px;
+  padding: 5px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  background: #eef2f7;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-page .admin-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-page .admin-tabs button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  background: transparent;
+  color: #5b6b82;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.admin-page .admin-tabs button:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.66);
+  color: #2c3b52;
+}
+
+.admin-page .admin-tabs button.active {
+  background: #ffffff;
+  color: var(--adm-brand-dark);
+  box-shadow: 0 1px 2px rgba(15, 32, 56, 0.12), 0 2px 6px -2px rgba(15, 32, 56, 0.2);
+}
+
+.admin-page .admin-tabs .admin-tab-badge {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+/* ---------------------------------------------------------------------------
+   5. Panels / list containers
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-list,
+.admin-page .announcement-composer,
+.admin-page .admin-sent-notifications,
+.admin-page .admin-profile-panel {
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  background: var(--adm-surface);
+  box-shadow: var(--adm-shadow-sm);
+  overflow: hidden;
+}
+
+.admin-page .admin-list {
+  padding: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   6. Order filter chips
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-order-filters {
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--adm-line);
+  background: linear-gradient(180deg, #fbfcfe, #f6f8fb);
+}
+
+.admin-page .admin-order-filters button {
+  padding: 7px 13px;
+  border: 1px solid var(--adm-line-strong);
+  border-radius: 999px;
+  background: #ffffff;
+  color: #42536b;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.admin-page .admin-order-filters button:hover:not(.active) {
+  border-color: #b9c4d4;
+  background: #f8fafc;
+}
+
+.admin-page .admin-order-filters button.active {
+  border-color: var(--adm-brand-dark);
+  background: var(--adm-brand-dark);
+  color: #ffffff;
+  box-shadow: 0 3px 10px -3px rgba(11, 122, 80, 0.5);
+}
+
+/* ---------------------------------------------------------------------------
+   7. List rows (orders, users, claims)
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-row {
+  gap: 16px;
+  padding: 18px;
+  border-bottom: 1px solid #eef2f7;
+  transition: background-color 0.15s ease;
+}
+
+.admin-page .admin-row:hover {
+  background: #fafcff;
+}
+
+.admin-page .admin-row:last-child {
+  border-bottom: 0;
+}
+
+.admin-page .row-icon {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #e7f8f0, #eef4ff);
+  color: var(--adm-brand-dark);
+  border: 1px solid #d9efe5;
+}
+
+.admin-page .admin-user-row .avatar {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.admin-page .admin-order-main,
+.admin-page .admin-user-main {
+  flex: 1 1 280px;
+  min-width: 0;
+  gap: 5px;
+}
+
+.admin-page .admin-order-main strong,
+.admin-page .admin-user-name {
+  color: var(--adm-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.35;
+}
+
+.admin-page .admin-order-main span {
+  color: var(--adm-ink-soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.admin-page .admin-order-main small {
+  color: var(--adm-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.admin-page .admin-order-qr-actions {
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.admin-page .admin-user-title-row {
+  gap: 8px;
+}
+
+.admin-page .admin-user-contact-row {
+  gap: 14px;
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.admin-page .admin-user-contact-row span {
+  color: var(--adm-muted);
+}
+
+/* Pills: geometry only — the .pill.success / .warning / .danger / .neutral
+   colour variants are left untouched so their semantics stay intact. */
+.admin-page .pill {
+  border-radius: 999px;
+  padding: 4px 9px;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.admin-page .admin-user-shop-pill {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Metric chips: geometry only, colour variants preserved. */
+.admin-page .admin-user-metrics-chips {
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.admin-page .admin-metric-chip {
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 5px;
+}
+
+/* Action buttons */
+.admin-page .small-action {
+  min-height: 32px;
+  padding: 7px 12px;
+  border: 1px solid #bfe7d6;
+  border-radius: 9px;
+  background: var(--adm-brand-soft);
+  color: var(--adm-brand-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+  gap: 6px;
+}
+
+.admin-page .small-action:hover {
+  background: #ddf3e9;
+  border-color: #9fdcc4;
+}
+
+.admin-page .small-action.danger-action {
+  background: #fff1f2;
+  border-color: #fbd0d5;
+  color: #b91c3c;
+}
+
+.admin-page .manage-user .small-action,
+.admin-page .admin-access-actions .small-action {
+  min-height: 38px;
+}
+
+/* ---------------------------------------------------------------------------
+   8. Users tab — search + filter toolbar
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-search-container {
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--adm-line);
+  background: linear-gradient(180deg, #fbfcfe, #f6f8fb);
+}
+
+.admin-page .admin-search-bar input {
+  padding: 12px 44px;
+  border: 1.5px solid var(--adm-line-strong);
+  border-radius: 12px;
+  font-size: 13.5px;
+  background: #ffffff;
+}
+
+.admin-page .admin-filter-pill {
+  padding: 6px 12px;
+  font-size: 11.5px;
+}
+
+/* ---------------------------------------------------------------------------
+   9. Access requests
+   --------------------------------------------------------------------------- */
+
+.admin-page .access-request-card {
+  padding: 18px;
+  gap: 13px;
+}
+
+.admin-page .access-request-card:hover {
+  background: #fafcff;
+}
+
+.admin-page .access-request-avatar {
+  border-radius: 12px;
+}
+
+/* ---------------------------------------------------------------------------
+   9b. Claims rows — claim rows have no avatar, so the shared
+   `.access-request-details` indent is dropped and the title/metadata get a
+   consistent vertical rhythm.
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-claims-list .admin-row-main {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-page .admin-claims-list .admin-row-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-page .admin-claims-list .admin-row-title strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--adm-ink);
+}
+
+.admin-page .admin-claims-list .access-request-details,
+.admin-page .admin-claims-list .access-request-message,
+.admin-page .admin-claims-list .access-request-actions {
+  margin-left: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   10. Pricing & delivery
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-pricing-grid {
+  gap: 18px;
+}
+
+.admin-page .form-panel {
+  padding: 22px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow-sm);
+}
+
+.admin-page .form-panel h2 {
+  color: var(--adm-ink);
+  font-size: 17px;
+}
+
+.admin-page .form-panel > p {
+  margin: 0;
+  color: var(--adm-muted);
+  font-size: 12.5px;
+}
+
+.admin-page .delivery-current {
+  border-color: #c9ecdd;
+  border-radius: 12px;
+}
+
+.admin-page .delivery-step-btn {
+  border-color: var(--adm-line-strong);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+/* ---------------------------------------------------------------------------
+   11. Manage-user modal — wider shell, pinned header, roomy body
+   --------------------------------------------------------------------------- */
+
+.admin-page .manage-user {
+  width: min(100%, 780px);
+  max-width: 780px;
+  padding: 0;
+  border: 1px solid var(--adm-line);
+  border-radius: 20px;
+  background: var(--adm-surface);
+  box-shadow: var(--adm-shadow-lg);
+}
+
+.admin-page .manage-user .close-button {
+  top: 18px;
+  right: 18px;
+  z-index: 2;
+}
+
+.admin-page .manage-user-header {
+  margin: 0;
+  /* right padding keeps the eyebrow clear of the absolutely-positioned close
+     button so the label can never slide under it on phones. */
+  padding: 24px 58px 18px 30px;
+  border-bottom: 1px solid var(--adm-line);
+  background: linear-gradient(180deg, #fbfcfe, #f5f8fb);
+}
+
+.admin-page .manage-user-header .eyebrow {
+  color: var(--adm-brand-dark);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.admin-page .manage-user-head-row h2 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  color: var(--adm-ink);
+}
+
+.admin-page .manage-user-id-line {
+  font-size: 11.5px;
+  color: var(--adm-muted);
+}
+
+.admin-page .manage-user-body {
+  padding: 20px 18px 24px 30px;
+  gap: 18px;
+}
+
+.admin-page .manage-section-title {
+  color: var(--adm-ink-soft);
+}
+
+.admin-page .user-profile-details-box,
+.admin-page .manage-sub-box {
+  border-color: var(--adm-line);
+  border-radius: 14px;
+  background: #fbfcfe;
+}
+
+.admin-page .admin-access-panel {
+  border-radius: 14px;
+}
+
+/* The modal's 12-cell analytics grid fills exactly in rows of 4 once there is
+   room, instead of leaving a ragged two-card tail. */
+@media (min-width: 720px) {
+  .admin-page .manage-user-body .user-stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   12. Notifications, profile & live-support surfaces
+   --------------------------------------------------------------------------- */
+
+.admin-page .announcement-composer {
+  padding: 20px 22px;
+  margin-bottom: 16px;
+}
+
+.admin-page .admin-sent-notifications {
+  padding: 0;
+}
+
+.admin-page .notification-panel-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.admin-page .admin-notification-list {
+  padding: 16px 20px 20px;
+}
+
+.admin-page .admin-notification-item {
+  border-color: var(--adm-line);
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.admin-page .admin-profile-panel {
+  padding: 26px 28px;
+  gap: 20px;
+}
+
+.admin-page .admin-system-grid {
+  gap: 14px;
+}
+
+.admin-page .admin-system-card {
+  border-color: var(--adm-line);
+  border-radius: 14px;
+}
+
+.admin-page .admin-support-queue,
+.admin-page .admin-support-chat {
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow-sm);
+}
+
+/* ---------------------------------------------------------------------------
+   13. Empty states
+   --------------------------------------------------------------------------- */
+
+.admin-page .admin-list .empty {
+  margin: 14px;
+  min-height: 184px;
+  border: 1px dashed var(--adm-line-strong);
+  border-radius: var(--adm-radius);
+  background: linear-gradient(180deg, #fbfcfe, #f6f8fb);
+}
+
+.admin-page .empty > span {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 12px;
+  border: 1px solid #cdeade;
+  border-radius: 16px;
+  background: var(--adm-brand-soft);
+  color: var(--adm-brand-dark);
+}
+
+.admin-page .empty strong {
+  color: var(--adm-ink);
+  font-size: 15px;
+}
+
+.admin-page .empty p {
+  color: var(--adm-muted);
+  font-size: 12.5px;
+}
+
+/* ---------------------------------------------------------------------------
+   14. Admin sign-in screen
+   --------------------------------------------------------------------------- */
+
+.admin-login {
+  padding: 30px 28px;
+  border-radius: 20px;
+  box-shadow: 0 8px 20px rgba(15, 32, 56, 0.08), 0 30px 60px -30px rgba(15, 32, 56, 0.35);
+}
+
+.admin-login h1 {
+  font-size: 23px;
+  letter-spacing: -0.4px;
+}
+
+/* ---------------------------------------------------------------------------
+   15. Responsive fine-tuning
+   --------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .admin-page .admin-stats {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .admin-page .admin-stats .stat-card {
+    min-height: 0;
+    padding: 12px 13px;
+    column-gap: 9px;
+    row-gap: 4px;
+    border-radius: 12px;
+  }
+
+  .admin-page .admin-stats .stat-card .stat-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  .admin-page .admin-stats .stat-card .stat-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .admin-page .admin-stats .stat-card p {
+    font-size: 10px;
+    letter-spacing: 0.3px;
+  }
+
+  .admin-page .admin-stats .stat-card h3 {
+    font-size: 17px;
+  }
+
+  .admin-page .admin-stats .stat-card::after {
+    top: -32px;
+    right: -28px;
+    width: 88px;
+    height: 88px;
+  }
+
+  .admin-page .admin-tabs {
+    padding: 4px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+  }
+
+  .admin-page .admin-tabs button {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .admin-page .admin-row {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .admin-page .admin-search-container {
+    padding: 14px;
+  }
+
+  .admin-page .form-panel {
+    padding: 18px;
+  }
+
+  .admin-page .manage-user-header {
+    padding: 20px 62px 16px 18px;
+  }
+
+  .admin-page .manage-user-header .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+
+  .admin-page .manage-user-body {
+    padding: 16px 12px 20px 18px;
+    gap: 16px;
+  }
+
+  .admin-page .admin-profile-panel {
+    padding: 20px 18px;
+  }
+
+  .admin-page .announcement-composer {
+    padding: 18px;
+  }
+
+  .admin-page .admin-notification-list {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-page .stat-card,
+  .admin-page .admin-tabs button,
+  .admin-page .admin-row,
+  .admin-page .small-action,
+  .admin-page .admin-order-filters button {
+    transition-duration: 0.01ms !important;
+  }
+}

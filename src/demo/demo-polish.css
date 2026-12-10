@@ -6,6 +6,10 @@
  * override branding colours or the design language.
  */
 
+/* Admin console polish (scoped under .admin-page). Imported here so its rules
+   land after every sync-managed stylesheet; see demo-admin.css for details. */
+@import "./demo-admin.css";
+
 /* Product illustrations in the dashboard catalogue tiles. The avatar keeps its
    gradient frame; when a product photo/illustration exists it fills the frame. */
 .product-card-avatar.has-image {
