@@ -10,6 +10,11 @@
    land after every sync-managed stylesheet; see demo-admin.css for details. */
 @import "./demo-admin.css";
 
+/* Product details responsive fixes (scoped under .product-details-page).
+   Imported after the admin layer so the header/card rules also win over the
+   shared product-details.css; see demo-product.css for details. */
+@import "./demo-product.css";
+
 /* Product illustrations in the dashboard catalogue tiles. The avatar keeps its
    gradient frame; when a product photo/illustration exists it fills the frame. */
 .product-card-avatar.has-image {

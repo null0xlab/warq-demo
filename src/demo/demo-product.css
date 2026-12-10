@@ -1,0 +1,118 @@
+/* ============================================================================
+   DEMO-OWNED PRODUCT DETAILS — RESPONSIVE FIXES
+   ----------------------------------------------------------------------------
+   Scope: every rule below is prefixed with `.product-details-page`, the class on
+   the route container rendered for `#/app/<view>/product`. Nothing here touches
+   any other screen.
+
+   Loaded from demo-polish.css — the last stylesheet in the main bundle — so
+   these rules land after styles.css / improvements.css / responsive.css /
+   ui-polish.css / redesign-polish.css / product-details.css and can correct the
+   shared layout without editing the files that are synced from the production
+   project.
+
+   What it fixes
+   1. Header squeeze: the shared `.pd-header` is a three-column grid
+      (back | identity | actions). The action buttons are wide and refuse to
+      shrink, so between ~761px and ~1180px the identity column collapses and
+      the product name breaks a word per line. Below 761px the shared CSS
+      already stacks the header; across that middle band we move the actions to
+      their own full-width row so the title always has room. The >=1181px
+      desktop/laptop arrangement is left exactly as it was.
+   2. Card headings: `.pd-card-head` (product name + "N QR code(s) in this
+      product") is a flex row whose text block keeps the default `min-width:auto`
+      and so can refuse to shrink. Let the block fill the card and break long
+      words so no name or count can overflow, at any width.
+   3. Small-screen sizing: trim the header padding and product thumbnail a touch
+      so the stacked phone header stays compact, and let the header action
+      buttons fill the row instead of sitting cramped side by side.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+   1. Keep the product title readable between the phone and desktop layouts
+   --------------------------------------------------------------------------- */
+
+@media (min-width: 761px) and (max-width: 1180px) {
+  .product-details-page .pd-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 14px;
+  }
+
+  /* The actions are the last grid item; span them across both columns. */
+  .product-details-page .pd-header-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   2. Card headings (title + QR count) never overflow or pinch
+   --------------------------------------------------------------------------- */
+
+.product-details-page .pd-card-head > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.product-details-page .pd-card-head h2,
+.product-details-page .pd-card-head small {
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------------------
+   3. Small-screen sizing for the stacked header
+   --------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .product-details-page .pd-header {
+    gap: 12px;
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .product-details-page .pd-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+  }
+
+  .product-details-page .pd-thumb-initial {
+    font-size: 22px;
+  }
+
+  .product-details-page .pd-title {
+    line-height: 1.25;
+  }
+
+  .product-details-page .pd-card {
+    padding: 15px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .product-details-page .pd-header-actions {
+    width: 100%;
+  }
+
+  .product-details-page .pd-header-actions .secondary-button {
+    flex: 1 1 100%;
+    justify-content: center;
+    min-height: 42px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   4. Sales cards: the "remaining warranty" pill must not overflow
+   ---------------------------------------------------------------------------
+   On the narrowest phones the nowrap countdown pill ("723d 2h 13m 23s Remaining")
+   plus its "Remaining warranty" label are wider than the detail column and push
+   the whole page into horizontal scroll. Let the column wrap its two children so
+   the pill drops onto its own full-width line instead. */
+.product-details-page .countdown-detail-col {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.product-details-page .countdown-detail-col .detail-col-timer {
+  min-width: 0;
+}
