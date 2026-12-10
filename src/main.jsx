@@ -9019,7 +9019,14 @@ function App() {
   // Authenticated sessions must not keep /scan/... open — that route is public-only.
   // Clear it so shopkeepers land in the normal app instead of CustomerWarranty.
   useEffect(() => {
+    // Demo seam: keep the public scan route open for signed-in sessions too.
     if (!user || !code) return;
+    if (
+      /\/scan\//i.test(window.location.pathname) ||
+      /^#\/scan\//.test(window.location.hash)
+    ) {
+      return;
+    }
     setCode("");
     setProduct(null);
     setFocusQrCode("");
@@ -9135,8 +9142,11 @@ function App() {
       </main>
     );
   }
-  // Brief guard while the effect above clears a leftover /scan/... route.
-  if (code) return <Loading />;
+  // Demo seam: a scanned code always opens the customer-facing warranty page,
+  // even when a shopkeeper session is already active in this browser.
+  if (code) {
+    return <PublicCustomerWarranty code={code} />;
+  }
   // Demo seam: sandbox checkout and the customer-portal role are demo-only flows.
   if (sandboxId) {
     return (

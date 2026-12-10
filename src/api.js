@@ -51,6 +51,9 @@ const MUTATION_NAMES = new Set([
   'adminResolveSupport',
   'submitClaim',
   'updateClaimStatus',
+  'saveAppointmentSchedule',
+  'resolveSupportRequest',
+  'reviewSupportRequestRisk',
   'resetDemoData',
 ]);
 
@@ -212,6 +215,15 @@ function client(authClient, publicNames = []) {
     getClaim: claimId => call('getClaim', { claimId }),
     submitClaim: data => call('submitClaim', data),
     updateClaimStatus: data => call('updateClaimStatus', data),
+
+    appointmentSchedule: () => call('appointmentSchedule'),
+    saveAppointmentSchedule: data => call('saveAppointmentSchedule', data),
+    supportSummary: () => call('supportSummary'),
+    supportRequests: (query = {}) => call('supportRequests', query),
+    supportRequest: id => call('supportRequest', { id }),
+    resolveSupportRequest: id => call('resolveSupportRequest', { id }),
+    supportRequestRisk: id => call('supportRequestRisk', { id }),
+    reviewSupportRequestRisk: (id, data) => call('reviewSupportRequestRisk', { id, ...data }),
 
     adminSupportQueue: () => call('adminSupportQueue'),
     adminOpenSupport: (data = {}) => call('adminOpenSupport', data),

@@ -11,6 +11,13 @@ import {
   getPaginatedSales,
 } from "./analytics.js";
 import { getProductRankings } from "./product-rankings.js";
+import {
+  addDaysToKey,
+  compareDateKeys,
+  dhakaTodayKey,
+  validateHolidayKeys,
+  validateOperatingWeekdays,
+} from "./date-ranges.js";
 import { buildBusinessInsights, buildBusinessReport } from "./insights.js";
 import {
   auth,
@@ -330,15 +337,16 @@ async function pricing() {
 const analyticsDb = { query: (sql, params) => sqlQuery(sql, params) };
 
 // Feature switches for the static demo. Features that need private production
-// infrastructure (AI model proxy, public support triage, claim risk scoring)
-// are reported honestly so the UI hides or replaces them instead of failing.
+// infrastructure (AI model proxy, claim risk scoring) are reported honestly so
+// the UI hides or replaces them instead of failing. Warranty support
+// appointments run entirely against the in-browser database, so they are on.
 function featureFlags() {
   return {
     businessAssistant: true,
     insights: true,
     reportAi: true,
     riskFlags: false,
-    supportRequests: false,
+    supportRequests: true,
   };
 }
 
@@ -4040,6 +4048,546 @@ async function aiBusinessReportPageHandler(request) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Warranty support appointments ("Support" page). Production keeps each shop's
+// appointment schedule and its customers' support requests in PostgreSQL behind
+// signed public sessions. The demo reproduces the same response shapes with
+// deterministic mock requests persisted in the local database, so the queue,
+// filters, schedule editor and resolve action all work with no server.
+// ---------------------------------------------------------------------------
+const SUPPORT_MAX_ACTIVE = 30;
+const SUPPORT_MAX_DAILY = 30;
+const SUPPORT_DEFAULT_DAILY = 30;
+const SUPPORT_OPEN_WEEKDAYS = [1, 2, 3, 4, 5, 6];
+
+const SUPPORT_STATUSES = new Set(["booked", "returned", "expired", "resolved", "review", "all"]);
+
+function clampSupportLimit(value) {
+  const number = Math.floor(Number(value));
+  if (!Number.isFinite(number) || number < 1 || number > SUPPORT_MAX_DAILY) return null;
+  return number;
+}
+
+function supportDocPath(ownerId, kind) {
+  return `system/warrantySupport${kind}${stableHex(ownerId)}`;
+}
+
+async function readSupportDoc(ownerId, kind) {
+  const snap = await db.doc(supportDocPath(ownerId, kind)).get();
+  return snap.exists ? plain(snap.data()) : null;
+}
+
+async function writeSupportDoc(ownerId, kind, value) {
+  await db.doc(supportDocPath(ownerId, kind)).set({ ...value, updatedAt: now() });
+}
+
+async function loadSupportSchedule(ownerId) {
+  const stored = await readSupportDoc(ownerId, "Schedule");
+  const weekdays = stored ? validateOperatingWeekdays(stored.operatingWeekdays) : { ok: false };
+  if (stored && weekdays.ok) {
+    const holidays = validateHolidayKeys(Array.isArray(stored.holidays) ? stored.holidays : []);
+    return {
+      timezone: stored.timezone || "Asia/Dhaka",
+      operatingWeekdays: weekdays.value,
+      holidays: holidays.ok ? holidays.value : [],
+      dailyAppointmentLimit: clampSupportLimit(stored.dailyAppointmentLimit) || SUPPORT_DEFAULT_DAILY,
+      configured: true,
+      updatedBy: stored.updatedBy || null,
+      updatedAt: stored.updatedAt || null,
+    };
+  }
+  return {
+    timezone: "Asia/Dhaka",
+    operatingWeekdays: [...SUPPORT_OPEN_WEEKDAYS],
+    holidays: [],
+    dailyAppointmentLimit: SUPPORT_DEFAULT_DAILY,
+    configured: true,
+    updatedBy: null,
+    updatedAt: null,
+  };
+}
+
+function supportScheduleSnapshot(schedule, affected) {
+  const snapshot = {
+    timezone: schedule?.timezone || "Asia/Dhaka",
+    operatingWeekdays: schedule?.operatingWeekdays || [],
+    holidays: schedule?.holidays || [],
+    dailyAppointmentLimit: schedule?.dailyAppointmentLimit || SUPPORT_DEFAULT_DAILY,
+    maxDailyAppointments: SUPPORT_MAX_DAILY,
+    maxActiveAppointments: SUPPORT_MAX_ACTIVE,
+    configured: Boolean(schedule?.configured),
+  };
+  if (Array.isArray(affected)) snapshot.affectedAppointments = affected;
+  return snapshot;
+}
+
+function supportIsOpenDate(schedule, dateKey) {
+  if (!schedule?.configured) return false;
+  const weekday = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
+  const iso = weekday === 0 ? 7 : weekday;
+  if (!schedule.operatingWeekdays.includes(iso)) return false;
+  return !schedule.holidays.includes(dateKey);
+}
+
+function supportWarrantyLabel(qr) {
+  const state = customerWarrantyState(qr);
+  if (state === "no_warranty") return "none";
+  if (state === "pending_activation") return "active";
+  return state;
+}
+
+// The mock requests are generated once from the shop's own QR catalogue and then
+// persisted, so the queue and its counts stay stable across refreshes/reloads.
+const SUPPORT_SCENARIOS = [
+  {
+    status: "booked",
+    dayOffset: 0,
+    createdDaysAgo: 3,
+    category: "battery",
+    customerName: "Farhana Akter",
+    phone: "01712345678",
+    problem: "The battery drains within an hour even after a full charge, and the device shuts down while in use.",
+    summary: "The customer reports fast battery drain and unexpected shutdowns during normal use.",
+    causes: [
+      { text: "A degraded battery that no longer holds a full charge.", confidence: "high" },
+      { text: "A charger or cable that is not delivering enough current.", confidence: "medium" },
+    ],
+  },
+  {
+    status: "booked",
+    dayOffset: 0,
+    createdDaysAgo: 2,
+    category: "screen",
+    customerName: "Sabbir Hossain",
+    phone: "01812345679",
+    problem: "There is a thin line of dead pixels across the display and the touch stops responding along that row.",
+    summary: "The display shows a dead-pixel line with a matching unresponsive touch area.",
+    causes: [
+      { text: "A damaged display panel or a loose display connector.", confidence: "high" },
+      { text: "Pressure damage from the protective case.", confidence: "low" },
+    ],
+  },
+  {
+    status: "booked",
+    dayOffset: 1,
+    createdDaysAgo: 1,
+    category: "repair",
+    customerName: "Mehedi Hasan",
+    phone: "01912345670",
+    problem: "The charging port is loose and the cable only charges when it is held at a particular angle.",
+    summary: "Intermittent charging caused by a loose charging port.",
+    causes: [
+      { text: "Lint or dust packed into the charging port.", confidence: "medium" },
+      { text: "A worn charging port that needs replacement.", confidence: "medium" },
+    ],
+  },
+  {
+    status: "booked",
+    dayOffset: 2,
+    createdDaysAgo: 4,
+    category: "replacement",
+    customerName: "Rumana Begum",
+    phone: "01612345671",
+    problem: "The item arrived with a crack on the body and only one of the two accessories was in the box.",
+    summary: "The customer reports physical damage on arrival and a missing accessory.",
+    causes: [
+      { text: "Transit damage before delivery to the customer.", confidence: "medium" },
+      { text: "An incomplete item packed at the shop.", confidence: "medium" },
+    ],
+  },
+  {
+    status: "booked",
+    dayOffset: 3,
+    createdDaysAgo: 5,
+    category: "other",
+    customerName: "Jahidul Islam",
+    phone: "01512345672",
+    problem: "The device heats up quickly and the app restarts whenever a heavy task is opened.",
+    summary: "Overheating with application restarts under load.",
+    causes: [
+      { text: "Background applications keeping the processor busy.", confidence: "low" },
+      { text: "A failing thermal component inside the device.", confidence: "medium" },
+    ],
+  },
+  {
+    status: "resolved",
+    dayOffset: -2,
+    createdDaysAgo: 9,
+    category: "repair",
+    customerName: "Nazma Sultana",
+    phone: "01312345673",
+    problem: "One of the earbuds stopped producing sound after a few days of use.",
+    summary: "Single-channel audio loss on a pair of wireless earbuds.",
+    causes: [
+      { text: "A blocked speaker mesh on the affected earbud.", confidence: "medium" },
+      { text: "An internal driver fault.", confidence: "medium" },
+    ],
+  },
+  {
+    status: "returned",
+    dayOffset: -4,
+    createdDaysAgo: 12,
+    category: "replacement",
+    customerName: "Arif Chowdhury",
+    phone: "01712345674",
+    problem: "The product does not match the model shown on the box and it cannot be paired.",
+    summary: "Model mismatch reported; the customer requested a replacement.",
+    causes: [{ text: "The wrong model was dispensed from stock.", confidence: "high" }],
+  },
+  {
+    status: "expired",
+    dayOffset: -6,
+    createdDaysAgo: 15,
+    category: "screen",
+    customerName: "Shirin Akter",
+    phone: "01812345675",
+    problem: "The screen flickers after the device is dropped and sometimes goes completely black.",
+    summary: "Intermittent display failure following an accidental drop.",
+    causes: [{ text: "Impact damage to the display assembly.", confidence: "high" }],
+  },
+];
+
+async function buildSupportRequests(ownerId) {
+  const qrSnap = await db.collection("qrs").where("ownerId", "==", ownerId).get();
+  const qrs = qrSnap.docs
+    .map((document) => ({ id: document.id, ...plain(document.data()) }))
+    .filter((qr) => qr.code && qr.productName)
+    .sort((a, b) => String(a.code).localeCompare(String(b.code)));
+  const catalogue = [];
+  const seen = new Set();
+  for (const qr of qrs) {
+    const key = `${qr.productId || ""}|${qr.productName}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    catalogue.push(qr);
+    if (catalogue.length >= SUPPORT_SCENARIOS.length) break;
+  }
+
+  const today = dhakaTodayKey();
+  return SUPPORT_SCENARIOS.map((scenario, index) => {
+    const qr = catalogue.length ? catalogue[index % catalogue.length] : null;
+    const serviceDate = addDaysToKey(today, scenario.dayOffset) || today;
+    const createdAt = new Date(Date.now() - scenario.createdDaysAgo * 86400000).toISOString();
+    const at = new Date(`${serviceDate}T09:00:00Z`).toISOString();
+    const events = [
+      {
+        event_type: "booked",
+        from_status: null,
+        to_status: "booked",
+        actor_type: "customer",
+        details: {},
+        created_at: createdAt,
+      },
+    ];
+    if (scenario.status !== "booked") {
+      events.push({
+        event_type: scenario.status,
+        from_status: "booked",
+        to_status: scenario.status,
+        actor_type: scenario.status === "expired" ? "system" : "merchant",
+        details: {},
+        created_at: at,
+      });
+    }
+    return {
+      id: `support-${stableHex(`${ownerId}:${index}:${scenario.category}`)}`,
+      ownerId,
+      qrId: qr?.id || null,
+      qrCode: qr?.code || null,
+      productId: qr?.productId || null,
+      productName: qr?.productName || "Product",
+      productModel: qr?.productModel || "",
+      brandName: qr?.brandName || "",
+      issueCategory: scenario.category,
+      problemText: scenario.problem,
+      issueSummary: scenario.summary,
+      aiGenerated: true,
+      possibleCauses: scenario.causes,
+      customerName: scenario.customerName,
+      customerPhone: scenario.phone,
+      phoneLast4: String(scenario.phone).slice(-4),
+      maskedPhone: `***${String(scenario.phone).slice(-4)}`,
+      warrantyStatus: qr ? supportWarrantyLabel(qr) : "unknown",
+      serviceDate,
+      status: scenario.status,
+      riskFlagCount: 0,
+      createdAt,
+      updatedAt: createdAt,
+      resolvedAt: scenario.status === "resolved" ? at : null,
+      returnedAt: scenario.status === "returned" ? at : null,
+      expiredAt: scenario.status === "expired" ? at : null,
+      events,
+    };
+  });
+}
+
+async function ensureSupportRequests(ownerId) {
+  const stored = await readSupportDoc(ownerId, "Queue");
+  if (stored && Array.isArray(stored.items) && stored.items.length) return stored.items;
+  const items = await buildSupportRequests(ownerId);
+  await writeSupportDoc(ownerId, "Queue", { items, seededAt: now() });
+  return items;
+}
+
+// Mirrors the server's expiry sweep: a booked visit whose service date has passed
+// becomes "expired" the next time the queue is read.
+async function expireSupportRequests(ownerId) {
+  const items = await ensureSupportRequests(ownerId);
+  const today = dhakaTodayKey();
+  const at = now();
+  let changed = false;
+  const next = items.map((item) => {
+    if (item.status !== "booked" || compareDateKeys(item.serviceDate, today) >= 0) return item;
+    changed = true;
+    return {
+      ...item,
+      status: "expired",
+      expiredAt: at,
+      updatedAt: at,
+      events: [
+        ...(item.events || []),
+        {
+          event_type: "expired",
+          from_status: "booked",
+          to_status: "expired",
+          actor_type: "system",
+          details: {},
+          created_at: at,
+        },
+      ],
+    };
+  });
+  if (changed) await writeSupportDoc(ownerId, "Queue", { items: next, seededAt: now() });
+  return next;
+}
+
+async function listAffectedSupportAppointments(ownerId, schedule, items) {
+  if (!schedule?.configured) return [];
+  const list = items || (await expireSupportRequests(ownerId));
+  const today = dhakaTodayKey();
+  return list
+    .filter(
+      (item) =>
+        item.status === "booked" &&
+        compareDateKeys(item.serviceDate, today) >= 0 &&
+        !supportIsOpenDate(schedule, item.serviceDate),
+    )
+    .map((item) => {
+      const holiday = schedule.holidays.includes(item.serviceDate);
+      const weekday = new Date(`${item.serviceDate}T00:00:00Z`).getUTCDay();
+      const iso = weekday === 0 ? 7 : weekday;
+      return {
+        requestId: item.id,
+        qrId: item.qrId,
+        productName: item.productName || "",
+        productModel: item.productModel || "",
+        brandName: item.brandName || "",
+        maskedPhone: item.maskedPhone,
+        phoneLast4: item.phoneLast4,
+        serviceDate: item.serviceDate,
+        reason: holiday ? "holiday" : "weekday_closed",
+        closedWeekday: holiday ? null : iso,
+      };
+    });
+}
+
+function tenantSupportRow(item) {
+  return {
+    id: item.id,
+    qrId: item.qrId,
+    productId: item.productId || null,
+    productName: item.productName || "",
+    productModel: item.productModel || "",
+    brandName: item.brandName || "",
+    maskedPhone: item.maskedPhone || (item.phoneLast4 ? `***${item.phoneLast4}` : "***"),
+    phoneLast4: item.phoneLast4 || "",
+    phoneVerified: false,
+    customerPhone: item.customerPhone || "",
+    customerPhoneMasked: item.maskedPhone,
+    issueCategory: item.issueCategory || "other",
+    possibleCauses: Array.isArray(item.possibleCauses) ? item.possibleCauses : [],
+    aiGenerated: Boolean(item.aiGenerated),
+    warrantyStatus: item.warrantyStatus || "unknown",
+    serviceDate: item.serviceDate,
+    status: item.status,
+    createdAt: item.createdAt || null,
+    returnedAt: item.returnedAt || null,
+    expiredAt: item.expiredAt || null,
+    resolvedAt: item.status === "resolved" ? item.resolvedAt || null : null,
+    riskFlagCount: Number(item.riskFlagCount || 0),
+  };
+}
+
+function supportCounts(items, schedule) {
+  const today = dhakaTodayKey();
+  const booked = items.filter((item) => item.status === "booked");
+  const active = booked.length;
+  const todayBooked = booked.filter((item) => item.serviceDate === today).length;
+  const dailyLimit = schedule?.dailyAppointmentLimit || SUPPORT_DEFAULT_DAILY;
+  return {
+    activeCount: active,
+    activeAppointmentCount: active,
+    remainingCapacity: Math.max(0, SUPPORT_MAX_ACTIVE - active),
+    remainingAppointmentCapacity: Math.max(0, SUPPORT_MAX_ACTIVE - active),
+    maxActiveAppointments: SUPPORT_MAX_ACTIVE,
+    dailyAppointmentLimit: dailyLimit,
+    maxDailyAppointments: SUPPORT_MAX_DAILY,
+    todayServiceDate: today,
+    todayBookedCount: todayBooked,
+    todayRemainingSlots: Math.max(0, dailyLimit - todayBooked),
+    scheduleConfigured: Boolean(schedule?.configured),
+    timezone: "Asia/Dhaka",
+  };
+}
+
+async function appointmentScheduleHandler(request) {
+  const { token } = await subscribed(request);
+  const schedule = await loadSupportSchedule(token.uid);
+  const affected = await listAffectedSupportAppointments(token.uid, schedule);
+  return supportScheduleSnapshot(schedule, affected);
+}
+
+async function saveAppointmentScheduleHandler(request) {
+  const { token } = await subscribed(request);
+  const weekdays = validateOperatingWeekdays(request.body?.operatingWeekdays);
+  if (!weekdays.ok) fail(400, "invalid-argument", "Select at least one valid operating weekday.");
+  const holidays = validateHolidayKeys(Array.isArray(request.body?.holidays) ? request.body.holidays : []);
+  if (!holidays.ok) fail(400, "invalid-argument", "Holidays must be valid YYYY-MM-DD dates.");
+  const limit = clampSupportLimit(request.body?.dailyAppointmentLimit);
+  if (limit == null) {
+    fail(400, "invalid-argument", `Choose a daily appointment limit between 1 and ${SUPPORT_MAX_DAILY}.`);
+  }
+  const schedule = {
+    timezone: "Asia/Dhaka",
+    operatingWeekdays: weekdays.value,
+    holidays: holidays.value,
+    dailyAppointmentLimit: limit,
+    configured: true,
+    updatedBy: token.uid,
+    updatedAt: now(),
+  };
+  await writeSupportDoc(token.uid, "Schedule", schedule);
+  const affected = await listAffectedSupportAppointments(token.uid, schedule);
+  await audit(token.uid, "support_schedule_updated", "appointment_schedule", {
+    operatingWeekdays: weekdays.value,
+    holidays: holidays.value,
+    dailyAppointmentLimit: limit,
+  });
+  return supportScheduleSnapshot(schedule, affected);
+}
+
+async function supportRequestsHandler(request) {
+  const { token } = await subscribed(request);
+  const ownerId = token.uid;
+  const schedule = await loadSupportSchedule(ownerId);
+  const items = await expireSupportRequests(ownerId);
+  const requested = String(request.body?.status || "booked").toLowerCase();
+  const filter = SUPPORT_STATUSES.has(requested) ? requested : "booked";
+  const term = String(request.body?.search || "").replace(/\s+/g, " ").trim().slice(0, 100).toLowerCase();
+  const digits = term.replace(/\D/g, "");
+  const matches = (item) => {
+    if (!term) return true;
+    return (
+      String(item.productName || "").toLowerCase().includes(term) ||
+      String(item.brandName || "").toLowerCase().includes(term) ||
+      String(item.productModel || "").toLowerCase().includes(term) ||
+      (digits.length >= 4 && String(item.phoneLast4 || "") === digits.slice(-4))
+    );
+  };
+  const list = items
+    .filter((item) => (filter === "all" ? true : item.status === filter))
+    .filter(matches)
+    .sort(
+      (a, b) =>
+        compareDateKeys(a.serviceDate, b.serviceDate) ||
+        String(a.createdAt).localeCompare(String(b.createdAt)),
+    )
+    .map(tenantSupportRow);
+  return {
+    items: list,
+    ...supportCounts(items, schedule),
+    status: filter,
+    search: term,
+  };
+}
+
+async function supportRequestHandler(request) {
+  const { token } = await subscribed(request);
+  const id = text(request.body?.id, "support request ID", 128);
+  const items = await expireSupportRequests(token.uid);
+  const item = items.find((entry) => entry.id === id);
+  if (!item) fail(404, "not-found", "Support request not found.");
+  return {
+    ...tenantSupportRow(item),
+    problemText: item.problemText || "",
+    issueSummary: item.issueSummary || "",
+    events: Array.isArray(item.events) ? item.events : [],
+  };
+}
+
+async function resolveSupportRequestHandler(request) {
+  const { token } = await subscribed(request);
+  const id = text(request.body?.id, "support request ID", 128);
+  const items = await expireSupportRequests(token.uid);
+  const item = items.find((entry) => entry.id === id);
+  if (!item) fail(404, "not-found", "Support request not found.");
+  if (item.status === "resolved") {
+    return { requestId: item.id, status: "resolved", serviceDate: item.serviceDate, alreadyResolved: true };
+  }
+  if (item.status !== "booked") {
+    fail(409, "failed-precondition", `This request is already ${item.status} and cannot be marked resolved.`);
+  }
+  const at = now();
+  const next = items.map((entry) =>
+    entry.id === id
+      ? {
+          ...entry,
+          status: "resolved",
+          resolvedAt: at,
+          updatedAt: at,
+          events: [
+            ...(entry.events || []),
+            {
+              event_type: "resolved",
+              from_status: "booked",
+              to_status: "resolved",
+              actor_type: "merchant",
+              details: {},
+              created_at: at,
+            },
+          ],
+        }
+      : entry,
+  );
+  await writeSupportDoc(token.uid, "Queue", { items: next, seededAt: now() });
+  await audit(token.uid, "support_request_resolved", id, { serviceDate: item.serviceDate });
+  return { requestId: item.id, status: "resolved", serviceDate: item.serviceDate, alreadyResolved: false };
+}
+
+async function supportSummaryHandler(request) {
+  const { token } = await subscribed(request);
+  const schedule = await loadSupportSchedule(token.uid);
+  const items = await expireSupportRequests(token.uid);
+  const affected = await listAffectedSupportAppointments(token.uid, schedule, items);
+  return {
+    ...supportCounts(items, schedule),
+    activeSupportBadge: supportCounts(items, schedule).activeCount,
+    affectedAppointmentCount: affected.length,
+  };
+}
+
+// Claim-risk scoring needs private production models; the demo reports no flags
+// so the optional review panel simply stays hidden.
+async function supportRequestRiskHandler(request) {
+  await subscribed(request);
+  return { flags: [] };
+}
+
+async function reviewSupportRequestRiskHandler(request) {
+  await subscribed(request);
+  return { ok: true };
+}
+
 const API_HANDLERS = {
   updateLanguage: updateLanguageHandler,
   dashboardSummary: dashboardSummaryHandler,
@@ -4109,6 +4657,14 @@ const API_HANDLERS = {
   getClaim: getClaimHandler,
   submitClaim: submitClaimHandler,
   updateClaimStatus: updateClaimStatusHandler,
+  appointmentSchedule: appointmentScheduleHandler,
+  saveAppointmentSchedule: saveAppointmentScheduleHandler,
+  supportSummary: supportSummaryHandler,
+  supportRequests: supportRequestsHandler,
+  supportRequest: supportRequestHandler,
+  resolveSupportRequest: resolveSupportRequestHandler,
+  supportRequestRisk: supportRequestRiskHandler,
+  reviewSupportRequestRisk: reviewSupportRequestRiskHandler,
   adminSupportQueue: adminSupportQueueHandler,
   adminOpenSupport: adminOpenSupportHandler,
   adminSendSupportMessage: adminSendSupportMessageHandler,

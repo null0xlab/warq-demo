@@ -62,6 +62,14 @@ const EXPECTED = [
   "getClaim",
   "submitClaim",
   "updateClaimStatus",
+  "appointmentSchedule",
+  "saveAppointmentSchedule",
+  "supportSummary",
+  "supportRequests",
+  "supportRequest",
+  "resolveSupportRequest",
+  "supportRequestRisk",
+  "reviewSupportRequestRisk",
   "adminSupportQueue",
   "adminOpenSupport",
   "adminSendSupportMessage",
@@ -535,6 +543,37 @@ await step("updateClaimStatus", async () => {
     resolutionNote: "Smoke review in progress.",
   }, ADMIN);
   assert(result.ok === true && result.claim.status === "reviewing", "updateClaimStatus payload mismatch");
+});
+
+await step("warranty support flow", async () => {
+  const schedule = await call("appointmentSchedule", {}, SHOP);
+  assert(schedule.configured === true && Array.isArray(schedule.operatingWeekdays), "appointmentSchedule payload mismatch");
+  const saved = await call("saveAppointmentSchedule", {
+    operatingWeekdays: [1, 2, 3, 4, 5],
+    holidays: ["2026-12-25"],
+    dailyAppointmentLimit: 12,
+  }, SHOP);
+  assert(saved.dailyAppointmentLimit === 12 && saved.holidays.includes("2026-12-25"), "saveAppointmentSchedule mismatch");
+
+  const queue = await call("supportRequests", { status: "booked" }, SHOP);
+  assert(Array.isArray(queue.items) && queue.items.length > 0, "supportRequests returned no booked items");
+  assert(queue.maxActiveAppointments === 30, "supportRequests capacity mismatch");
+  const target = queue.items[0];
+  const detail = await call("supportRequest", { id: target.id }, SHOP);
+  assert(detail.id === target.id && Array.isArray(detail.events), "supportRequest detail mismatch");
+
+  const summary = await call("supportSummary", {}, SHOP);
+  assert(summary.activeAppointmentCount === queue.activeCount, "supportSummary active count mismatch");
+
+  const flags = await call("supportRequestRisk", { id: target.id }, SHOP);
+  assert(Array.isArray(flags.flags), "supportRequestRisk payload mismatch");
+  const reviewed = await call("reviewSupportRequestRisk", { id: target.id, ruleCode: "smoke_rule", reviewState: "dismissed" }, SHOP);
+  assert(reviewed.ok === true, "reviewSupportRequestRisk did not report ok");
+
+  const resolved = await call("resolveSupportRequest", { id: target.id }, SHOP);
+  assert(resolved.status === "resolved", "resolveSupportRequest did not resolve");
+  const resolvedQueue = await call("supportRequests", { status: "resolved" }, SHOP);
+  assert(resolvedQueue.items.some((item) => item.id === target.id), "resolved request missing from resolved filter");
 });
 
 await step("error paths", async () => {

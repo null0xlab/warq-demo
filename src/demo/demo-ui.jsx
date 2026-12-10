@@ -402,7 +402,9 @@ export function DemoUi() {
         </div>
       )}
 
-      {showIntro && !role && (
+      {/* A scanned warranty URL is customer-facing: never cover it with the
+          shopkeeper intro gate, even on a first visit. */}
+      {showIntro && !role && !route.publicScan && (
         <div className="wq-gate" role="dialog" aria-modal="true" aria-label="Start the WarQ demo">
           <div className="wq-gate-card">
             <div className="wq-gate-top">
