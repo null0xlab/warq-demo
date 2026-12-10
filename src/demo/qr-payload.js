@@ -1,6 +1,15 @@
 import { absoluteUrl } from "./config.js";
 
+// The signed payload for a warranty code only depends on the record's own
+// fields (never on the page origin), so the compressed token can be reused
+// across visits. The registry is kept in memory for lookups and mirrored to
+// localStorage so a returning visitor — or a second call for the same codes —
+// never has to compress and checksum the whole catalogue again.
 const registry = new Map();
+const REGISTRY_KEY = "warq.demo.qr.registry.v2";
+const CONCURRENCY = 8;
+
+const textEncoder = new TextEncoder();
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -15,7 +24,7 @@ const CRC_TABLE = (() => {
 })();
 
 export function crc32(text) {
-  const bytes = new TextEncoder().encode(String(text));
+  const bytes = typeof text === "string" ? textEncoder.encode(text) : text;
   let crc = 0xffffffff;
   for (const byte of bytes) {
     crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
@@ -126,30 +135,133 @@ export async function decodeRecord(token) {
 }
 
 export async function registerQrRecords(records, onProgress) {
-  const list = records || [];
+  loadPersisted();
+  const list = (records || []).filter((record) => record && record.code);
+  const total = list.length;
+  const pending = [];
   let done = 0;
   for (const record of list) {
-    if (!record?.code) continue;
-    try {
-      const encoded = await encodeRecord(record);
-      registry.set(record.code, { encoded, checksum: crc32(encoded) });
-    } catch {
-      registry.delete(record.code);
+    const signature = signatureOf(record);
+    const cached = registry.get(record.code);
+    if (cached && cached.signature && cached.signature === signature) {
+      done += 1;
+      continue;
     }
-    done += 1;
-    if (typeof onProgress === "function") onProgress(done / Math.max(1, list.length));
+    pending.push({ record, signature });
+  }
+  if (onProgress) onProgress(total ? Math.min(1, done / total) : 1);
+
+  if (pending.length) {
+    // Compression runs off the main thread; signing a few codes at a time cuts
+    // the wall-clock cost from 740 sequential streams to a handful of batches.
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(CONCURRENCY, pending.length) }, async () => {
+      while (cursor < pending.length) {
+        const item = pending[cursor];
+        cursor += 1;
+        try {
+          const encoded = await encodeRecord(item.record);
+          registry.set(item.record.code, {
+            encoded,
+            checksum: crc32(encoded),
+            signature: item.signature,
+          });
+        } catch {
+          registry.delete(item.record.code);
+        }
+        done += 1;
+        if (onProgress) onProgress(total ? Math.min(1, done / total) : 1);
+      }
+    });
+    await Promise.all(workers);
+  }
+
+  // Prune codes that are no longer part of the catalogue so the persisted cache
+  // cannot grow without bound across reseeds.
+  if (total) {
+    const live = new Set(list.map((record) => record.code));
+    let removed = false;
+    for (const code of registry.keys()) {
+      if (!live.has(code)) {
+        registry.delete(code);
+        removed = true;
+      }
+    }
+    if (pending.length || removed) schedulePersist();
   }
 }
 
 export function registerQrRecord(record) {
   if (!record?.code) return;
+  loadPersisted();
+  const signature = signatureOf(record);
+  const cached = registry.get(record.code);
+  if (cached && cached.signature === signature) return;
   encodeRecord(record)
-    .then((encoded) => registry.set(record.code, { encoded, checksum: crc32(encoded) }))
-    .catch(() => registry.delete(record.code));
+    .then((encoded) => {
+      registry.set(record.code, { encoded, checksum: crc32(encoded), signature });
+      schedulePersist();
+    })
+    .catch(() => forgetQrRecord(record.code));
 }
 
 export function forgetQrRecord(code) {
-  registry.delete(code);
+  if (registry.delete(code)) schedulePersist();
+}
+
+// ---------------------------------------------------------------------------
+// Persistence
+// ---------------------------------------------------------------------------
+
+let persistedLoaded = false;
+let persistedDirty = false;
+let persistTimer = 0;
+
+function signatureOf(record) {
+  return crc32(JSON.stringify(compactRecord(record)));
+}
+
+function loadPersisted() {
+  if (persistedLoaded) return;
+  persistedLoaded = true;
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    const raw = window.localStorage.getItem(REGISTRY_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return;
+    for (const [code, entry] of Object.entries(parsed)) {
+      if (entry && typeof entry.e === "string" && typeof entry.c === "string") {
+        registry.set(code, { encoded: entry.e, checksum: entry.c, signature: entry.s || "" });
+      }
+    }
+  } catch {
+    void 0;
+  }
+}
+
+function schedulePersist() {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  persistedDirty = true;
+  if (persistTimer) return;
+  persistTimer = window.setTimeout(() => {
+    persistTimer = 0;
+    flushPersist();
+  }, 400);
+}
+
+function flushPersist() {
+  if (!persistedDirty || typeof window === "undefined" || !window.localStorage) return;
+  persistedDirty = false;
+  try {
+    const out = {};
+    for (const [code, entry] of registry) {
+      out[code] = { e: entry.encoded, c: entry.checksum, s: entry.signature || "" };
+    }
+    window.localStorage.setItem(REGISTRY_KEY, JSON.stringify(out));
+  } catch {
+    void 0;
+  }
 }
 
 export function qrScanUrl(code) {

@@ -1,5 +1,6 @@
 import {
   insert,
+  insertMany,
   nowIso,
   autoId,
   getMeta,
@@ -24,7 +25,7 @@ import {
 export const DEMO_PASSWORD = "warq1234";
 export const ADMIN_ID = "warq-admin";
 export const ADMIN_PASSWORD = "admin1234";
-export const SEED_NAME = "warq-demo-seed-4";
+export const SEED_NAME = "warq-demo-seed-5";
 
 export const DEMO_ACCOUNTS = [
   {
@@ -47,26 +48,6 @@ export const DEMO_ACCOUNTS = [
     password: DEMO_PASSWORD,
     description: "Active subscription, a 12-product catalogue with sales, claims and chat history.",
     entry: "#/app/dashboard",
-  },
-  {
-    key: "shopkeeper-2",
-    role: "shopkeeper",
-    label: "Shopkeeper · Chattogram Mobile Zone",
-    uid: "demo-shop-ctg",
-    email: "ctg@warq.demo",
-    password: DEMO_PASSWORD,
-    description: "Unlimited access granted by the administrator, mixed warranty states.",
-    entry: "#/app/dashboard",
-  },
-  {
-    key: "shopkeeper-3",
-    role: "shopkeeper",
-    label: "Shopkeeper · Sylhet Home Appliance (no access)",
-    uid: "demo-shop-sylhet",
-    email: "sylhet@warq.demo",
-    password: DEMO_PASSWORD,
-    description: "Expired access with a pending free-access request, to demo the subscription flow.",
-    entry: "#/app/subscription",
   },
   {
     key: "customer-1",
@@ -312,144 +293,6 @@ const SHOPS = [
       },
     ],
   },
-  {
-    uid: "demo-shop-ctg",
-    code: "CTG",
-    email: "ctg@warq.demo",
-    name: "Kamrul Islam",
-    shopName: "Chattogram Mobile Zone",
-    mobile: "01822334455",
-    shopAddress: "Shop 7, GEC Circle, Chattogram 4000",
-    deliveryAddress: "Shop 7, GEC Circle, Chattogram 4000",
-    district: "Chattogram",
-    upazila: "Panchlaish",
-    unlimited: true,
-    plan: null,
-    accessEndsInDays: null,
-    purchasedDaysAgo: null,
-    products: [
-      {
-        id: "P1", productName: "realme C67", productModel: "RMX3890 8/128GB", brandName: "realme",
-        defaultPrice: 19999, costPrice: 18400, months: 12, category: "mobile_phones", image: "phone", sold: 3, stock: 2,
-        description: "Snapdragon 685 processor, 108MP camera and 33W SuperVOOC charging — a strong all-rounder under 20,000 taka.",
-        specs: { CPU: "Snapdragon 685", Camera: "108MP + 2MP", Battery: "5000mAh, 33W", Memory: "8GB / 128GB" },
-      },
-      {
-        id: "P2", productName: "Oppo A18", productModel: "CPH2591 4/64GB", brandName: "Oppo",
-        defaultPrice: 15990, costPrice: 14750, months: 12, category: "mobile_phones", image: "phone", sold: 3, stock: 2,
-        description: "Budget-friendly smartphone with a large HD+ display, 5000mAh battery and 90Hz smooth scrolling.",
-        specs: { Display: "6.56\" HD+ 90Hz", Camera: "8MP + 2MP", Battery: "5000mAh", Memory: "4GB / 64GB" },
-      },
-      {
-        id: "P3", productName: "Symphony Z60", productModel: "Z60 6/128GB", brandName: "Symphony",
-        defaultPrice: 11490, costPrice: 10500, months: 6, category: "mobile_phones", image: "phone", sold: 3, stock: 3,
-        description: "Locally assembled smartphone with a 6.6-inch display, 50MP camera and a 5000mAh battery.",
-        specs: { Display: "6.6\" HD+ 90Hz", Camera: "50MP triple", Battery: "5000mAh", Memory: "6GB / 128GB" },
-      },
-      {
-        id: "P4", productName: "Lava Blaze 2", productModel: "Blaze 2 6/128GB", brandName: "Lava",
-        defaultPrice: 13990, costPrice: 12850, months: 12, category: "mobile_phones", image: "phone", sold: 2, stock: 2,
-        description: "Glass-back design with a 6.5-inch 90Hz display, 50MP camera and 18W fast charging.",
-        specs: { Display: "6.5\" HD+ 90Hz", Camera: "50MP dual", Battery: "5000mAh, 18W", Memory: "6GB / 128GB" },
-      },
-      {
-        id: "P5", productName: "Haylou Solar Plus Smart Watch", productModel: "LS05 Solar Plus", brandName: "Haylou",
-        defaultPrice: 3200, costPrice: 2580, months: 0, category: "smart_watches_wearables", image: "watch", sold: 3, stock: 3,
-        description: "Fitness smart watch with heart-rate and SpO2 monitoring, 20-day battery life and 100+ watch faces. Sold without a warranty.",
-        specs: { Display: "1.28\" round TFT", Battery: "Up to 20 days", Sensors: "HR, SpO2", Rating: "IP68" },
-      },
-      {
-        id: "P6", productName: "Xiaomi Redmi Pad SE", productModel: "23073RPBFG", brandName: "Xiaomi",
-        defaultPrice: 27500, costPrice: 25600, months: 12, category: "tablets_ereaders", image: "tablet", sold: 2, stock: 2,
-        description: "11-inch 90Hz tablet with quad speakers and an 8000mAh battery — great for study and streaming.",
-        specs: { Display: "11\" FHD+ 90Hz", Storage: "128GB", Battery: "8000mAh", Audio: "Quad speakers" },
-      },
-      {
-        id: "P7", productName: "Samsung Galaxy M14 5G", productModel: "SM-M146B", brandName: "Samsung",
-        defaultPrice: 21999, costPrice: 20400, months: 12, category: "mobile_phones", image: "phone", sold: 2, stock: 2,
-        description: "5G smartphone with a 6000mAh battery, 50MP camera and 25W fast charging. Long battery life for heavy users.",
-        specs: { Network: "5G Dual SIM", Battery: "6000mAh, 25W", Camera: "50MP triple", Memory: "6GB / 128GB" },
-      },
-      {
-        id: "P8", productName: "itel Power 70 Power Bank", productModel: "IP150 10000mAh", brandName: "itel",
-        defaultPrice: 1450, costPrice: 1050, months: 12, category: "phone_computer_accessories", image: "power", sold: 3, stock: 4,
-        description: "10,000mAh power bank with dual USB output and fast charge support at an entry-level price.",
-        specs: { Capacity: "10000mAh", Output: "2x USB-A", Feature: "Fast charge", Weight: "230g" },
-      },
-      {
-        id: "P9", productName: "Nokia 110 Feature Phone", productModel: "TA-1562", brandName: "Nokia",
-        defaultPrice: 1850, costPrice: 1490, months: 12, category: "mobile_phones", image: "phone", sold: 3, stock: 3,
-        description: "Durable feature phone with an MP3 player, FM radio, torch and a battery that lasts days.",
-        specs: { Display: "1.8\" QQVGA", Battery: "1000mAh", Storage: "MicroSD up to 32GB", Feature: "FM radio, torch" },
-      },
-    ],
-  },
-  {
-    uid: "demo-shop-sylhet",
-    code: "SYL",
-    email: "sylhet@warq.demo",
-    name: "Nazrul Mia",
-    shopName: "Sylhet Home Appliance",
-    mobile: "01933445566",
-    shopAddress: "Zindabazar Point, Sylhet 3100",
-    deliveryAddress: "Zindabazar Point, Sylhet 3100",
-    district: "Sylhet",
-    upazila: "Sylhet Sadar",
-    unlimited: false,
-    plan: "monthly",
-    accessEndsInDays: -4,
-    purchasedDaysAgo: 34,
-    products: [
-      {
-        id: "P1", productName: "Singer Frost Free Refrigerator", productModel: "SFR-280L", brandName: "Singer",
-        defaultPrice: 52000, costPrice: 48100, months: 24, category: "home_appliances", image: "refrigerator", sold: 2, stock: 2,
-        description: "280-litre frost-free refrigerator with a vegetable crisper, adjustable shelves and quick-freeze compartment.",
-        specs: { Capacity: "280 litres", Type: "Frost free, double door", Defrost: "Automatic", Rating: "4-star" },
-      },
-      {
-        id: "P2", productName: "Butterfly Rice Cooker", productModel: "CFXB40 1.8L", brandName: "Butterfly",
-        defaultPrice: 4200, costPrice: 3720, months: 12, category: "kitchen_appliances", image: "kitchen", sold: 2, stock: 2,
-        description: "1.8-litre rice cooker with a non-stick inner pot, keep-warm function and a steaming tray.",
-        specs: { Capacity: "1.8 litres", Pot: "Non-stick", Power: "700W", Feature: "Keep warm, steamer" },
-      },
-      {
-        id: "P3", productName: "Electra Air Cooler", productModel: "EC-70XL", brandName: "Electra",
-        defaultPrice: 12500, costPrice: 11200, months: 6, category: "fans_cooling_air_quality", image: "fan", sold: 2, stock: 2,
-        description: "70-litre air cooler with honeycomb pads, three-speed control and castor wheels for easy movement.",
-        specs: { Tank: "70 litres", Pads: "Honeycomb", Speed: "3-speed", Extra: "Ice chamber" },
-      },
-      {
-        id: "P4", productName: "Marcel Water Purifier", productModel: "MWP-8L RO", brandName: "Marcel",
-        defaultPrice: 18500, costPrice: 16900, months: 12, category: "kitchen_appliances", image: "kitchen", sold: 2, stock: 2,
-        description: "8-stage RO+UV water purifier with an 8-litre storage tank and mineral retention technology.",
-        specs: { Stages: "8-stage RO + UV", Tank: "8 litres", Purification: "15 L/hour", Extra: "Mineral boost" },
-      },
-      {
-        id: "P5", productName: "Walton 1.5 Ton Split AC", productModel: "WSN-CRYSTAL-18A", brandName: "Walton",
-        defaultPrice: 62000, costPrice: 57800, months: 24, category: "home_appliances", image: "fan", sold: 2, stock: 1,
-        description: "1.5-ton inverter split air conditioner with turbo cooling, copper condenser and 4-way airflow.",
-        specs: { Capacity: "1.5 ton inverter", Condenser: "100% copper", Rating: "5-star", Feature: "Turbo, sleep mode" },
-      },
-      {
-        id: "P6", productName: "Miyako Blender", productModel: "BL-329", brandName: "Miyako",
-        defaultPrice: 3450, costPrice: 2890, months: 12, category: "kitchen_appliances", image: "kitchen", sold: 2, stock: 2,
-        description: "600W blender with a durable jar, stainless-steel blades and three-speed control with pulse.",
-        specs: { Power: "600W", Jar: "1.5L", Blades: "Stainless steel", Speed: "3 speeds + pulse" },
-      },
-      {
-        id: "P7", productName: "Philips LED Bulb 4-Pack", productModel: "9W E27 Cool Day", brandName: "Philips",
-        defaultPrice: 900, costPrice: 640, months: 0, category: "lighting_electrical", image: "power", sold: 3, stock: 4,
-        description: "Pack of four 9W LED bulbs with cool daylight output, E27 base and a long-rated life. Sold without a warranty.",
-        specs: { Power: "9W (60W equivalent)", Base: "E27", Colour: "Cool daylight 6500K", Life: "15000 hours" },
-      },
-      {
-        id: "P8", productName: "Vision Ceiling Fan", productModel: "VF-56 Elegant", brandName: "Vision",
-        defaultPrice: 3950, costPrice: 3380, months: 12, category: "fans_cooling_air_quality", image: "fan", sold: 2, stock: 3,
-        description: "56-inch ceiling fan with a powerful motor, wide blades and a glossy finish for better air delivery.",
-        specs: { Sweep: "56 inches", Motor: "Copper", Speed: "400 RPM", Power: "80W" },
-      },
-    ],
-  },
 ];
 
 // Optional profile photo per shop, stored under public/assets/avatars. Shops
@@ -490,19 +333,16 @@ const APPLIANCE_SEASON = [1.10, 1.05, 1.00, 1.05, 1.05, 1.00, 0.95, 0.95, 1.00, 
 // How post-sale returns land around the year (a spike after the big sale months).
 const MONTH_RETURN_BUMP = [1.20, 0.80, 0.90, 1.00, 1.10, 1.30, 1.40, 1.00, 0.90, 0.80, 1.10, 1.20];
 
-// Smaller shops sell less. Sylhet's subscription has lapsed, so it trails.
+// The demo keeps a single shopkeeper, so every sale belongs to Rahman
+// Electronics. The demand model still scales through the volume factor.
 const SHOP_VOLUME = {
   "demo-shop-rahman": 1,
-  "demo-shop-ctg": 0.85,
-  "demo-shop-sylhet": 0.55,
 };
 
-// Two clearance months per shop (0-based). The dashboard is per shop, so each
-// shop gets its own believable trough where old stock is cleared at a loss.
+// Two clearance months (0-based). The dashboard is per shop, so the seeded shop
+// gets believable troughs where old stock is cleared at a loss.
 const SHOP_LOSS_MONTHS = {
   "demo-shop-rahman": [1, 6],
-  "demo-shop-ctg": [2, 8],
-  "demo-shop-sylhet": [0, 5],
 };
 
 function hashUnit(text) {
@@ -897,6 +737,11 @@ async function seedInventory(onProgress) {
 
   const products = [];
   const soldRecords = [];
+  const stickerRequests = [];
+  const qrGroups = [];
+  const qrFolderNames = [];
+  const salesRows = [];
+  const qrRows = [];
   const totalUnits =
     orderedDrafts.length +
     SHOPS.reduce((sum, shop) => sum + shop.products.reduce((productSum, product) => productSum + (product.stock || 0), 0), 0);
@@ -919,7 +764,7 @@ async function seedInventory(onProgress) {
           : null;
       const requestedAt = daysAgo(120 - (product.id.charCodeAt(1) % 20));
 
-      await insert("sticker_requests", {
+      stickerRequests.push({
         id: requestId,
         ownerId: shop.uid,
         shopName: shop.shopName,
@@ -966,7 +811,7 @@ async function seedInventory(onProgress) {
         updatedAt: requestedAt,
       });
 
-      await insert("qr_groups", {
+      qrGroups.push({
         id: groupId,
         ownerId: shop.uid,
         requestId,
@@ -990,7 +835,7 @@ async function seedInventory(onProgress) {
         updatedAt: requestedAt,
       });
 
-      await insert("qr_folder_names", {
+      qrFolderNames.push({
         id: `fld-${shop.code}-${product.id}`,
         ownerId: shop.uid,
         folderName: folder,
@@ -1061,7 +906,7 @@ async function seedInventory(onProgress) {
           updatedAt: returnedAt || soldAt,
         };
 
-        await insert("sales", {
+        salesRows.push({
           id: saleId,
           ownerId: shop.uid,
           qrId: qr.id,
@@ -1100,12 +945,12 @@ async function seedInventory(onProgress) {
           updatedAt: returnedAt || soldAt,
         });
 
-        const stored = await insert("qrs", qr);
-        products.push(stored);
+        qrRows.push(qr);
+        products.push(qr);
         soldRecords.push({
           shop,
           product,
-          qr: stored || qr,
+          qr,
           customer,
           saleId,
           soldAt,
@@ -1164,12 +1009,20 @@ async function seedInventory(onProgress) {
           createdAt: requestedAt,
           updatedAt: requestedAt,
         };
-        const stored = await insert("qrs", qr);
-        products.push(stored);
+        qrRows.push(qr);
+        products.push(qr);
         tickUnit();
       }
     }
   }
+
+  // Write every row in a handful of multi-row statements instead of thousands
+  // of single-row round trips. This is the single biggest seeding win.
+  await insertMany("sticker_requests", stickerRequests);
+  await insertMany("qr_groups", qrGroups);
+  await insertMany("qr_folder_names", qrFolderNames);
+  await insertMany("sales", salesRows);
+  await insertMany("qrs", qrRows);
 
   for (const shop of SHOPS) {
     const shopProducts = products.filter((qr) => qr.ownerId === shop.uid);
@@ -1196,7 +1049,7 @@ async function seedInventory(onProgress) {
 async function seedClaims(soldRecords) {
   // Attach claims to sales that are still under warranty, spread across the
   // shops, so the admin queue and the customer portal both look populated.
-  const perShop = { "demo-shop-rahman": 5, "demo-shop-ctg": 3, "demo-shop-sylhet": 2 };
+  const perShop = { "demo-shop-rahman": 6 };
   const targets = [];
   for (const [uid, count] of Object.entries(perShop)) {
     const pool = soldRecords
@@ -1323,8 +1176,21 @@ async function seedChat() {
       ],
     },
     {
-      id: "thread-ctg-1",
-      ownerId: "demo-shop-ctg",
+      id: "thread-rahman-2",
+      ownerId: "demo-shop-rahman",
+      status: "waiting",
+      subject: "Two stickers scanned as void",
+      unreadByAdmin: 1,
+      unreadByUser: 0,
+      queuePosition: 1,
+      messages: [
+        ["system", "Your support request has been received. Please describe your problem in detail and upload any relevant screenshots or images. The administrator will review your request and respond as soon as they are available.", 30],
+        ["user", "Two stickers I activated this morning now show as void when a customer scans them. Can you check whether the serial block was generated correctly?", 28],
+      ],
+    },
+    {
+      id: "thread-rahman-3",
+      ownerId: "demo-shop-rahman",
       status: "resolved",
       subject: "Report export question",
       unreadByAdmin: 0,
@@ -1335,19 +1201,6 @@ async function seedChat() {
         ["user", "The monthly CSV export shows zero revenue for last month even though I sold phones.", 1480],
         ["admin", "That happens when the sale is recorded with the activation date inside the previous month. Open the report, switch the period to All time, and the rows appear. I have also reset the period cache for your shop.", 1450],
         ["user", "Confirmed working now, thanks.", 1440],
-      ],
-    },
-    {
-      id: "thread-sylhet-1",
-      ownerId: "demo-shop-sylhet",
-      status: "waiting",
-      subject: "Access expired",
-      unreadByAdmin: 1,
-      unreadByUser: 0,
-      queuePosition: 1,
-      messages: [
-        ["system", "Your support request has been received. Please describe your problem in detail and upload any relevant screenshots or images. The administrator will review your request and respond as soon as they are available.", 30],
-        ["user", "My WarQ access expired yesterday and I still have customers scanning stickers. I sent a free-access request as well.", 28],
       ],
     },
   ];
@@ -1437,40 +1290,6 @@ async function seedBilling() {
     verifiedAt: daysAgo(20),
     createdAt: daysAgo(20),
     updatedAt: daysAgo(20),
-  });
-
-  await insert("payments", {
-    id: "pay-ctg-1",
-    ownerId: "demo-shop-ctg",
-    provider: "bkash",
-    packageId: "yearly",
-    packageName: PLANS.yearly.name,
-    kind: "subscription",
-    currency: "BDT",
-    amount: PLANS.yearly.amount,
-    status: "paid",
-    gatewayPaymentId: `BK${autoId().slice(0, 10).toUpperCase()}`,
-    gatewayTransactionId: `TRX${autoId().slice(0, 8).toUpperCase()}`,
-    verifiedAt: daysAgo(88),
-    createdAt: daysAgo(88),
-    updatedAt: daysAgo(88),
-  });
-
-  await insert("payments", {
-    id: "pay-sylhet-1",
-    ownerId: "demo-shop-sylhet",
-    provider: "nagad",
-    packageId: "monthly",
-    packageName: PLANS.monthly.name,
-    kind: "subscription",
-    currency: "BDT",
-    amount: PLANS.monthly.amount,
-    status: "paid",
-    gatewayPaymentId: `NG${autoId().slice(0, 10).toUpperCase()}`,
-    gatewayTransactionId: `TRX${autoId().slice(0, 8).toUpperCase()}`,
-    verifiedAt: daysAgo(34),
-    createdAt: daysAgo(34),
-    updatedAt: daysAgo(34),
   });
 
   const physicalRequests = [
@@ -1570,26 +1389,14 @@ async function seedBilling() {
       updatedAt: daysAgo(entry.paidDaysAgo),
     });
   }
-
-  await insert("access_requests", {
-    id: "access-sylhet-1",
-    ownerId: "demo-shop-sylhet",
-    status: "pending",
-    message: "My subscription expired and customers are still scanning stickers. Please grant temporary access so I can keep activating sales.",
-    resolvedAt: null,
-    resolvedBy: null,
-    adminNote: null,
-    createdAt: daysAgo(2, 180),
-    updatedAt: daysAgo(2, 180),
-  });
 }
 
 async function seedNotifications() {
   const notifications = [
     {
       recipientId: "demo-shop-rahman",
-      title: "Warranty expiring soon",
-      message: "3 warranties in the Manchester folder expire within the next 7 days. Review the Sales page to contact those customers.",
+      title: "Warranties expiring soon",
+      message: "3 warranties in the Walton refrigerator folder expire within the next 7 days. Review the Sales page to contact those customers.",
       readAt: null,
       createdDaysAgo: 1,
     },
@@ -1603,16 +1410,16 @@ async function seedNotifications() {
     {
       recipientId: "demo-shop-rahman",
       title: "Claim submitted",
-      message: "A customer submitted a warranty claim against WQ-DHK-P2-0005. Review it in the Claims panel.",
+      message: "A customer submitted a warranty claim against a Samsung Galaxy A15. Review it in the Claims panel.",
       readAt: daysAgo(5),
       createdDaysAgo: 6,
     },
     {
-      recipientId: "demo-shop-ctg",
+      recipientId: "demo-shop-rahman",
       title: "Welcome to WarQ",
       message: "Your shop is live. Scan any sticker or open a QR folder to get started.",
-      readAt: null,
-      createdDaysAgo: 88,
+      readAt: daysAgo(20),
+      createdDaysAgo: 21,
     },
   ];
 
@@ -1634,10 +1441,9 @@ async function seedNotifications() {
 async function seedAudit() {
   const entries = [
     ["demo-admin", "pricing.update", "settings", { stickerPackSize: 300, stickerPackPrice: 50, deliveryCharge: 120 }],
-    ["demo-admin", "access.grant", "demo-shop-ctg", { unlimited: true }],
     ["demo-shop-rahman", "sale.record", "WQ-DHK-P1-0001", { actualPrice: 21800 }],
     ["demo-shop-rahman", "sale.return", "WQ-DHK-P4-0009", { reason: "Customer returned the product" }],
-    ["demo-shop-sylhet", "access.request", "demo-shop-sylhet", { message: "Temporary access request" }],
+    ["demo-admin", "access.grant", "demo-shop-rahman", { unlimited: false }],
   ];
   let index = 0;
   for (const [actorId, action, targetId, details] of entries) {

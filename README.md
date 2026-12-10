@@ -104,8 +104,6 @@ screen):
 | Role | Sign in with (email) | Password |
 | --- | --- | --- |
 | Shopkeeper — Rahman Electronics (Dhaka) | `rahman@warq.demo` | `warq1234` |
-| Shopkeeper — Chattogram Mobile Zone | `ctg@warq.demo` | `warq1234` |
-| Shopkeeper — Sylhet Home Appliance (no access) | `sylhet@warq.demo` | `warq1234` |
 | Customer — Nusrat Jahan | `nusrat@warq.demo` | `warq1234` |
 | Customer — Tanvir Ahmed | `tanvir@warq.demo` | `warq1234` |
 

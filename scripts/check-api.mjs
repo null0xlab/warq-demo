@@ -4,9 +4,9 @@ import { registerWithEmail, peekPendingCode } from "../src/demo/auth.js";
 import { handleApi, ApiError } from "../src/demo/backend.js";
 
 const SHOP = { uid: "demo-shop-rahman", email: "rahman@warq.demo", emailVerified: true };
-const SYL = { uid: "demo-shop-sylhet", email: "sylhet@warq.demo", emailVerified: true };
 const ADMIN = { uid: "demo-admin", email: "admin@warq.demo", emailVerified: true };
 const CUST = { uid: "demo-cust-nusrat", email: "nusrat@warq.demo", emailVerified: true };
+const CUST2 = { uid: "demo-cust-tanvir", email: "tanvir@warq.demo", emailVerified: true };
 
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
@@ -242,17 +242,34 @@ await step("createStickerRequest", async () => {
 });
 
 await step("resolveAccessRequest", async () => {
+  // The demo ships a single shopkeeper with active access, so stand up a
+  // throwaway merchant that has a complete profile but no access, raise a
+  // free-access request as that merchant, then let the administrator decide it.
+  await query(
+    `INSERT INTO users
+       (id, email, name, shop_name, mobile, shop_address, delivery_address, district, upazila, role, subscription_status, unlimited_access, disabled, banned, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'merchant', 'inactive', false, false, false, NOW(), NOW())`,
+    [
+      "demo-shop-noaccess",
+      "noaccess@warq.demo",
+      "No Access Shop",
+      "No Access Traders",
+      "01711111111",
+      "12 Test Road, Dhaka",
+      "12 Test Road, Dhaka",
+      "Dhaka",
+      "Dhanmondi",
+    ],
+  );
+  const NOACCESS = { uid: "demo-shop-noaccess", email: "noaccess@warq.demo", emailVerified: true };
+  const created = await call("requestAccess", { message: "Smoke test access request." }, NOACCESS);
+  assert(created.id, "requestAccess did not return an id");
   const result = await call("resolveAccessRequest", {
-    requestId: "access-sylhet-1",
+    requestId: created.id,
     decision: "rejected",
     decisionNote: "Smoke test rejection.",
   }, ADMIN);
   assert(result.ok === true, "resolveAccessRequest did not report ok");
-});
-
-await step("requestAccess", async () => {
-  const result = await call("requestAccess", { message: "Smoke test access request." }, SYL);
-  assert(result.id, "requestAccess did not return an id");
 });
 
 await step("getQr", async () => {
@@ -386,12 +403,12 @@ await step("setStickerPricing", async () => {
 });
 
 await step("setUserAccess", async () => {
-  const result = await call("setUserAccess", { uid: SYL.uid, unlimited: true }, ADMIN);
+  const result = await call("setUserAccess", { uid: CUST2.uid, unlimited: true }, ADMIN);
   assert(result.unlimited === true, "setUserAccess did not grant unlimited access");
 });
 
 await step("revokeUserAccess", async () => {
-  const result = await call("revokeUserAccess", { uid: SYL.uid }, ADMIN);
+  const result = await call("revokeUserAccess", { uid: CUST2.uid }, ADMIN);
   assert(result.ok === true, "revokeUserAccess did not report ok");
 });
 
@@ -474,7 +491,7 @@ await step("support customer flow", async () => {
 await step("admin support flow", async () => {
   const queue = await call("adminSupportQueue", {}, ADMIN);
   assert(Array.isArray(queue.waiting) && Array.isArray(queue.active), "adminSupportQueue payload mismatch");
-  const opened = await call("adminOpenSupport", { threadId: "thread-sylhet-1" }, ADMIN);
+  const opened = await call("adminOpenSupport", { threadId: "thread-rahman-2" }, ADMIN);
   assert(opened.thread && opened.thread.status === "active", "adminOpenSupport did not activate the thread");
   const sent = await call("adminSendSupportMessage", { threadId: "thread-rahman-1", message: "admin smoke reply" }, ADMIN);
   adminMessageId = messageIdByText(sent.messages, "admin smoke reply");
@@ -485,7 +502,7 @@ await step("admin support flow", async () => {
   assert(edited.ok === true, "adminEditSupportMessage did not report ok");
   const deleted = await call("adminDeleteSupportMessage", { messageId: adminMessageId }, ADMIN);
   assert(deleted.ok === true, "adminDeleteSupportMessage did not report ok");
-  const resolved = await call("adminResolveSupport", { threadId: "thread-sylhet-1", openNext: true }, ADMIN);
+  const resolved = await call("adminResolveSupport", { threadId: "thread-rahman-2", openNext: true }, ADMIN);
   assert(resolved.ok === true && Array.isArray(resolved.waiting), "adminResolveSupport payload mismatch");
 });
 

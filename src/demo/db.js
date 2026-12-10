@@ -276,6 +276,43 @@ export async function insert(table, data) {
   return rowsToDocs(result)[0] || null;
 }
 
+// Insert many rows with a single multi-row statement per chunk. Seeding
+// thousands of warranty codes and sales one statement at a time spends most of
+// its time on database round trips; batching turns that into a handful of
+// statements while staying under the PostgreSQL parameter limit.
+export async function insertMany(table, rows, chunkSize = 500) {
+  const list = (rows || []).filter((row) => row && typeof row === "object");
+  if (!list.length) return 0;
+  const columns = await tableColumns(table);
+  const keySet = new Set();
+  for (const row of list) {
+    for (const key of Object.keys(row)) {
+      if (columns.has(camelToSnake(key))) keySet.add(key);
+    }
+  }
+  const keys = [...keySet];
+  if (!keys.length) return 0;
+  const columnList = keys.map(camelToSnake).join(", ");
+  const perChunk = Math.max(1, Math.min(chunkSize, Math.floor(60000 / keys.length)));
+  let inserted = 0;
+  for (let start = 0; start < list.length; start += perChunk) {
+    const chunk = list.slice(start, start + perChunk);
+    const values = [];
+    const tuples = [];
+    for (const row of chunk) {
+      const placeholders = [];
+      for (const key of keys) {
+        values.push(encodeValue(row[key]));
+        placeholders.push(`$${values.length}`);
+      }
+      tuples.push(`(${placeholders.join(", ")})`);
+    }
+    await query(`INSERT INTO ${table} (${columnList}) VALUES ${tuples.join(", ")}`, values);
+    inserted += chunk.length;
+  }
+  return inserted;
+}
+
 export async function updateById(table, id, data) {
   const columns = await tableColumns(table);
   const keys = Object.keys(data).filter((key) => columns.has(camelToSnake(key)) && data[key] !== undefined);
