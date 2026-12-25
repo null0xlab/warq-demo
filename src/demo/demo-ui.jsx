@@ -265,7 +265,54 @@ export function DemoUi() {
   const [notice, setNotice] = useState(null);
   const [events, setEvents] = useState(() => readJson(EVENTS_KEY, []));
   const [done, setDone] = useState(() => readJson(STEPS_KEY, {}));
+  const [live, setLive] = useState(null);
+  const [copied, setCopied] = useState("");
   const ready = prep.done;
+
+  useEffect(() => {
+    let cancelled = false;
+    const base = import.meta.env?.BASE_URL || "/";
+    fetch(`${base}live.json?v=${Date.now()}`, { cache: "no-store" })
+      .then(response => (response.ok ? response.json() : null))
+      .then(data => {
+        if (cancelled || !data || typeof data !== "object") return;
+        const link = String(data.url || "").trim();
+        if (!link) return;
+        setLive({
+          url: link,
+          email: String(data.email || "").trim(),
+          password: String(data.password ?? ""),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const copyValue = useCallback(async (key, value) => {
+    const text = String(value ?? "");
+    if (!text) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = text;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.top = "-1000px";
+        document.body.appendChild(field);
+        field.select();
+        document.execCommand("copy");
+        field.remove();
+      }
+      setCopied(key);
+      window.setTimeout(() => setCopied(current => (current === key ? "" : current)), 1800);
+    } catch {
+      void 0;
+    }
+  }, []);
 
   useEffect(() => {
     if (!prep.active) return undefined;
@@ -431,55 +478,124 @@ export function DemoUi() {
                 Admin console, claims, chat, reports and sandbox billing
               </li>
             </ul>
-            <div className="wq-gate-actions">
-              {prep.failed ? (
-                <div className="wq-prep-error" role="alert">
-                  <strong>Preparation hit a problem.</strong>
-                  <p>{prep.error} Reloading starts the preparation again from a clean state.</p>
-                  <div>
-                    <button className="wq-btn-primary" onClick={() => window.location.reload()}>
-                      Try again
-                    </button>
-                  </div>
+
+            {live ? (
+              <section className="wq-gate-live" aria-label="Live project">
+                <div className="wq-gate-live-head">
+                  <span className="wq-gate-live-dot" aria-hidden="true" />
+                  <h2 className="wq-gate-live-title">Live project</h2>
                 </div>
-              ) : null}
-
-              {(prep.active && prepPanelSeen) || (prep.done && showReady) ? (
-                <PrepPanel prep={prep} now={now} />
-              ) : null}
-
-              {DEMO_ACCOUNTS.filter(item => item.key === SUGGESTED_FIRST).map(item => (
-                <button
-                  key={item.key}
-                  className="wq-btn-primary wq-btn-lg"
-                  disabled={Boolean(busy) || !ready}
-                  onClick={async () => {
-                    await switchTo(item);
-                    startDemo();
-                  }}
+                <p className="wq-gate-live-lead">
+                  The real WarQ app, running on the developer's machine and shared through a Cloudflare
+                  tunnel. Open it in a new tab and sign in with the demo account below.
+                </p>
+                <a
+                  className="wq-btn-primary wq-gate-live-open"
+                  href={live.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
                 >
-                  {ready ? "Start demo as a shopkeeper" : "Preparing demo data…"}
+                  Open the live project
+                  <span aria-hidden="true">↗</span>
+                </a>
+                <dl className="wq-live-facts">
+                  <div className="wq-live-fact">
+                    <dt>URL</dt>
+                    <dd>
+                      <code className="wq-live-value">{live.url}</code>
+                    </dd>
+                  </div>
+                  {live.email ? (
+                    <div className="wq-live-fact">
+                      <dt>Email</dt>
+                      <dd>
+                        <code className="wq-live-value">{live.email}</code>
+                        <button
+                          type="button"
+                          className="wq-copy"
+                          aria-label={`Copy email ${live.email}`}
+                          onClick={() => copyValue("email", live.email)}
+                        >
+                          {copied === "email" ? "Copied" : "Copy"}
+                        </button>
+                      </dd>
+                    </div>
+                  ) : null}
+                  {live.password ? (
+                    <div className="wq-live-fact">
+                      <dt>Password</dt>
+                      <dd>
+                        <code className="wq-live-value">{live.password}</code>
+                        <button
+                          type="button"
+                          className="wq-copy"
+                          aria-label="Copy password"
+                          onClick={() => copyValue("password", live.password)}
+                        >
+                          {copied === "password" ? "Copied" : "Copy"}
+                        </button>
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+                <p className="wq-gate-live-hint">
+                  If the live project is offline, explore the static demo below.
+                </p>
+              </section>
+            ) : null}
+
+            <section className="wq-gate-static" aria-label="Static demo">
+              <h2 className="wq-gate-static-title">Static demo</h2>
+              <div className="wq-gate-actions">
+                {prep.failed ? (
+                  <div className="wq-prep-error" role="alert">
+                    <strong>Preparation hit a problem.</strong>
+                    <p>{prep.error} Reloading starts the preparation again from a clean state.</p>
+                    <div>
+                      <button className="wq-btn-primary" onClick={() => window.location.reload()}>
+                        Try again
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {(prep.active && prepPanelSeen) || (prep.done && showReady) ? (
+                  <PrepPanel prep={prep} now={now} />
+                ) : null}
+
+                {DEMO_ACCOUNTS.filter(item => item.key === SUGGESTED_FIRST).map(item => (
+                  <button
+                    key={item.key}
+                    className="wq-btn-primary wq-btn-lg"
+                    disabled={Boolean(busy) || !ready}
+                    onClick={async () => {
+                      await switchTo(item);
+                      startDemo();
+                    }}
+                  >
+                    {ready ? "Start demo as a shopkeeper" : "Preparing demo data…"}
+                  </button>
+                ))}
+                <button className="wq-btn-ghost wq-btn-lg" onClick={startDemo} disabled={Boolean(busy) || !ready}>
+                  Skip and explore the sign-in page
                 </button>
-              ))}
-              <button className="wq-btn-ghost wq-btn-lg" onClick={startDemo} disabled={Boolean(busy) || !ready}>
-                Skip and explore the sign-in page
-              </button>
-            </div>
-            <div className="wq-sr-only" role="status" aria-live="polite">
-              {prep.failed
-                ? "Demo preparation failed. Use the try again button to retry."
-                : prep.active
-                  ? `${prep.label} in progress.`
-                  : prep.done
-                    ? "Demo data is ready."
-                    : ""}
-            </div>
-            <p className="wq-fineprint">
-              Seeded logins: shopkeeper <code>rahman@warq.demo</code>, customers{" "}
-              <code>nusrat@warq.demo</code>, <code>tanvir@warq.demo</code> — password{" "}
-              <code>{DEMO_PASSWORD}</code>. Administrator: open the Admin page (<code>#/admin</code>) and
-              sign in with Admin ID <code>{ADMIN_ID}</code> — password <code>{ADMIN_PASSWORD}</code>.
-            </p>
+              </div>
+              <div className="wq-sr-only" role="status" aria-live="polite">
+                {prep.failed
+                  ? "Demo preparation failed. Use the try again button to retry."
+                  : prep.active
+                    ? `${prep.label} in progress.`
+                    : prep.done
+                      ? "Demo data is ready."
+                      : ""}
+              </div>
+              <p className="wq-fineprint">
+                Seeded logins: shopkeeper <code>rahman@warq.demo</code>, customers{" "}
+                <code>nusrat@warq.demo</code>, <code>tanvir@warq.demo</code> — password{" "}
+                <code>{DEMO_PASSWORD}</code>. Administrator: open the Admin page (<code>#/admin</code>) and
+                sign in with Admin ID <code>{ADMIN_ID}</code> — password <code>{ADMIN_PASSWORD}</code>.
+              </p>
+            </section>
           </div>
         </div>
       )}
@@ -784,6 +900,25 @@ const DEMO_UI_CSS = `
 .wq-gate-actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 4px}
 .wq-gate .wq-btn-ghost{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.2);color:#eaf6f1}
 .wq-gate .wq-btn-ghost:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.4);color:#fff}
+.wq-gate-live{margin:0 0 20px;padding:18px;border-radius:16px;border:1px solid rgba(94,224,173,.34);background:linear-gradient(180deg,rgba(39,201,141,.13),rgba(39,201,141,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.wq-gate-live-head{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.wq-gate-live-dot{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:#52e3ae;box-shadow:0 0 0 4px rgba(82,227,174,.18);animation:wq-live-pulse 2s ease-in-out infinite}
+@keyframes wq-live-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.wq-gate-live-title{margin:0;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.16em;color:#7df0bb}
+.wq-gate-live-lead{margin:0 0 14px;font-size:13.5px;line-height:1.6;color:#c3d6d0}
+.wq-gate-live-open{display:inline-flex;align-items:center;gap:7px;text-decoration:none;flex:0 0 auto}
+.wq-gate-live-open:hover{color:#fff}
+.wq-live-facts{margin:16px 0 0;display:grid;gap:8px}
+.wq-live-fact{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;align-items:center;padding:9px 11px;border-radius:11px;border:1px solid rgba(255,255,255,.1);background:rgba(6,20,17,.42)}
+.wq-live-fact dt{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:#8fb3a9}
+.wq-live-fact dd{display:flex;align-items:center;gap:8px;margin:0;min-width:0}
+.wq-live-value{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;word-break:break-all;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:7px;padding:4px 8px;color:#eaf6f1;font-size:12.5px;line-height:1.45}
+.wq-copy{flex:0 0 auto;min-width:66px;border:1px solid rgba(94,224,173,.45);background:rgba(94,224,173,.14);color:#a9f3d1;border-radius:8px;padding:6px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;transition:background .16s,border-color .16s,color .16s}
+.wq-copy:hover{background:rgba(94,224,173,.26);border-color:#52e3ae;color:#eafff6}
+.wq-gate-live-hint{margin:14px 0 0;font-size:12.5px;color:#9fb8b0}
+.wq-gate-static{margin-top:2px}
+.wq-gate-static-title{margin:0;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.16em;color:#8fb3a9}
+.wq-gate-static .wq-gate-actions{margin-top:13px}
 .wq-prep,.wq-prep-error{flex:1 1 100%;width:100%}
 .wq-prep{padding:16px;border:1px solid rgba(255,255,255,.14);border-radius:16px;background:rgba(6,20,17,.5)}
 .wq-prep.is-done{border-color:rgba(39,201,141,.5);background:rgba(12,46,32,.55)}
@@ -825,6 +960,11 @@ const DEMO_UI_CSS = `
   .wq-gate{padding:14px;align-items:flex-start}
   .wq-gate-card{padding:20px;border-radius:18px}
   .wq-gate-highlights li{font-size:13px}
+  .wq-gate-live{padding:15px;border-radius:14px}
+  .wq-gate-live-open{width:100%;justify-content:center}
+  .wq-live-fact{grid-template-columns:minmax(0,1fr);gap:6px;align-items:flex-start}
+  .wq-live-fact dd{flex-wrap:wrap}
+  .wq-live-value{flex:1 1 140px}
   .wq-btn-lg{flex:1 1 100%}
   .wq-prep{padding:13px}
   .wq-prep-percent{font-size:17px}
@@ -833,6 +973,7 @@ const DEMO_UI_CSS = `
   .wq-panel,.wq-launcher,.wq-progress-fill,.wq-launcher-bar>span{transition:none}
   .wq-prep-fill{transition:none}
   .wq-prep-shimmer{animation:none;opacity:.45}
+  .wq-gate-live-dot{animation:none}
   .wq-scrim{animation:none}
 }
 `;
