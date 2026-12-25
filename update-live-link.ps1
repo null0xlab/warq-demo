@@ -83,7 +83,8 @@ if ($LASTEXITCODE -ne 0) {
 
 $slug = ''
 try {
-  $slug = (gh repo view --json nameWithOwner -q .nameWithOwner 2>$null).Trim()
+  $slugRaw = (& gh repo view --json nameWithOwner -q .nameWithOwner 2>&1 | Select-Object -First 1)
+  if ($slugRaw -match '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$') { $slug = $slugRaw }
 } catch {
   $slug = ''
 }
@@ -118,20 +119,20 @@ try {
     exit 1
   }
 
-  git add -- public/live.json | Out-Host
+  git add -- public/live.json 2>&1 | Out-Host
   $staged = (git diff --cached --name-only -- public/live.json) -join ' '
   if (-not $staged.Trim()) {
     Write-Warn 'public\live.json already matches these values; nothing new to commit.'
     $pushed = $true
   } else {
     Write-Head 'Committing and pushing'
-    git commit -m "Update live demo tunnel link and credentials" | Out-Host
+    git commit -m "Update live demo tunnel link and credentials" 2>&1 | Out-Host
     if ($LASTEXITCODE -ne 0) {
       Write-Bad 'The commit failed. Nothing was pushed.'
       exit 1
     }
     $commit = (git rev-parse --short HEAD).Trim()
-    git -c credential.helper="!gh auth git-credential" push origin main | Out-Host
+    git -c credential.helper="!gh auth git-credential" push origin main 2>&1 | Out-Host
     if ($LASTEXITCODE -ne 0) {
       Write-Bad 'The push failed. The local commit was created but the public site was not updated.'
       Write-Host "Commit kept locally: $commit"
@@ -152,7 +153,8 @@ if (-not $pushed) {
 
 $runUrl = ''
 try {
-  $runUrl = (gh run list --limit 1 --json url,status -q '.[0].url' 2>$null).Trim()
+  $runRaw = (& gh run list --limit 1 --json url -q '.[0].url' 2>&1 | Select-Object -First 1)
+  if ($runRaw -match '^https://') { $runUrl = $runRaw }
 } catch {
   $runUrl = ''
 }
