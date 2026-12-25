@@ -12,20 +12,20 @@ function Write-Bad($text) { Write-Host $text -ForegroundColor Red }
 
 function Invoke-NativeLogged {
   param([string]$Exe, [string[]]$Arguments)
-  $errFile = [System.IO.Path]::GetTempFileName()
+  $parts = @()
+  foreach ($arg in $Arguments) {
+    if ($arg -match '[\s"]') { $parts += '"' + ($arg -replace '"', '\"') + '"' } else { $parts += $arg }
+  }
+  $line = "$Exe $($parts -join ' ') 2>&1"
   $prevEap = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    & $Exe @Arguments 2>$errFile | Out-Host
+    $output = & cmd.exe /d /s /c $line
     $code = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $prevEap
   }
-  if (Test-Path -LiteralPath $errFile) {
-    $errText = ([System.IO.File]::ReadAllText($errFile)).Trim()
-    if ($errText) { Write-Host $errText }
-    Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
-  }
+  if ($output) { $output | ForEach-Object { Write-Host $_ } }
   return $code
 }
 
@@ -116,7 +116,7 @@ Write-Head 'Writing public\live.json'
 $urlToken = ConvertTo-Json -InputObject $link
 $emailToken = ConvertTo-Json -InputObject $email
 $passwordToken = ConvertTo-Json -InputObject $password
-$nl = "`n"
+$nl = "`r`n"
 $jsonText = "{$nl  `"url`": $urlToken,$nl  `"email`": $emailToken,$nl  `"password`": $passwordToken$nl}$nl"
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($jsonPath, $jsonText, $utf8NoBom)
