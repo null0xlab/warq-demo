@@ -2,7 +2,6 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 title WarQ demo - update the live project link
-chcp 65001 >nul
 
 if not exist "%~dp0update-live-link.ps1" (
   echo.

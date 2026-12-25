@@ -53,6 +53,7 @@ Write-Head 'Cloudflare tunnel link'
 while ($true) {
   $hint = if ($currentUrl) { "Cloudflare tunnel link [Enter keeps $currentUrl]" } else { 'Cloudflare tunnel link (must start with https://)' }
   $reply = Read-Host $hint
+  if ($null -eq $reply) { Write-Bad 'No input was received. Run the script from a console window.'; exit 1 }
   if ([string]::IsNullOrWhiteSpace($reply)) {
     if ($currentUrl) { $link = $currentUrl; break }
     Write-Warn 'A link is required. It must start with https://'
@@ -71,6 +72,7 @@ Write-Head 'Login email'
 while ($true) {
   $hint = if ($currentEmail) { "Login email [Enter keeps $currentEmail]" } else { 'Login email' }
   $reply = Read-Host $hint
+  if ($null -eq $reply) { Write-Bad 'No input was received. Run the script from a console window.'; exit 1 }
   if ([string]::IsNullOrWhiteSpace($reply)) {
     if ($currentEmail) { $email = $currentEmail; break }
     Write-Warn 'An email is required.'
@@ -84,6 +86,7 @@ Write-Head 'Login password'
 $password = $currentPassword
 $hint = if ($currentPassword) { 'Login password [Enter keeps the current one]' } else { 'Login password' }
 $reply = Read-Host $hint
+if ($null -eq $reply) { Write-Bad 'No input was received. Run the script from a console window.'; exit 1 }
 if (-not [string]::IsNullOrWhiteSpace($reply)) {
   $password = $reply
 }
@@ -174,7 +177,9 @@ if (-not $pushed) {
 
 $runUrl = ''
 try {
-  $runRaw = [string](& gh run list --limit 1 --json url,status -q '.[0].url' 2>$null | Select-Object -First 1)
+  $headSha = ([string](& git rev-parse HEAD 2>$null | Select-Object -First 1)).Trim()
+  Start-Sleep -Seconds 4
+  $runRaw = [string](& gh run list --commit $headSha --limit 1 --json url -q '.[0].url' 2>$null | Select-Object -First 1)
   if ($runRaw -match '^https://') { $runUrl = $runRaw }
 } catch {
   $runUrl = ''
